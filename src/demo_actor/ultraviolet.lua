@@ -83,11 +83,13 @@ function M.spec()
             column({ slot("sessions", "308px") }, "1fr"),
             slot("tokens", "1fr") }),
     }, "1fr")
-    -- Two support columns retain 240 px content claims beside the desktop rail.
-    -- Stack the KPIs beside one integrated token figure. Wider boards fit three.
-    local laptop_analysis = column({ analysis.children[1], analysis.children[2], analysis.children[3],
-        row("656px", { column({ slot("spend", "348px"), slot("sessions", "308px") }, "1fr"),
-            column({ slot("tokens", "428px") }, "1fr") }) }, "1fr")
+    -- Both support columns end at 736 px, with every tile at its claimed size.
+    local support_pair = row("736px", {
+        column({ slot("tokens", "428px"), slot("sessions", "308px") }, "1fr"),
+        column({ slot("spend", "348px"), slot("adoption", "388px") }, "1fr"),
+    })
+    local laptop_analysis = column({ analysis.children[1], analysis.children[2], slot("weekly", "388px"),
+        support_pair }, "1fr")
     local function desktop(body, height)
         return column({ row(height, { column({ slot("growth", "428px"),
             slot("supporting", "340px") }, "292px"), body }), slot("stats", "164px") })
@@ -99,9 +101,8 @@ function M.spec()
         analysis.children[1], analysis.children[2], analysis.children[3],
         analysis.children[4], slot("stats", "164px"),
     })
-    local tablet = column({ slot("growth", "348px"), analysis.children[1], analysis.children[2],
-        slot("weekly", "388px"), laptop_analysis.children[4],
-        row("388px", { slot("adoption", "1fr"), slot("supporting", "1fr") }),
+    local tablet = column({ row("428px", { slot("growth", "1fr"), slot("supporting", "1fr") }),
+        analysis.children[1], analysis.children[2], slot("weekly", "388px"), support_pair,
         slot("stats", "220px") })
     local phone = column({ slot("growth", "428px"), analysis.children[1], slot("daily_context", "124px"),
         slot("weekly", "388px"), slot("adoption", "388px"),
@@ -119,7 +120,7 @@ function M.spec()
         icon = "tabler:chart-line", order = 40, time_zone = "UTC", actions = {},
         header = { eyebrow = "AI usage intelligence",
             subtitle = "28 Aug to 25 Nov 2026 / 90 days / Workspace usage",
-            badge = "Demo data", badge_note = "Illustrative figures, not customer data", controls = { "model_picker" } },
+            controls = { "model_picker" } },
         footer = "report",
         params = { model = { type = "select", label = "Model", options = { data = "model_options" } } },
         data = data, tiles = tiles,
@@ -130,7 +131,7 @@ function M.spec()
                 sm = compact_phone,
                 md = tablet,
                 laptop = compact_laptop,
-                lg = desktop(laptop_analysis, "1542px"),
+                lg = desktop(laptop_analysis, "1622px"),
                 xl = desktop(analysis, "1314px"),
             },
         },

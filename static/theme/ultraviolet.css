@@ -115,29 +115,6 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   backdrop-filter: none !important;
 }
 
-/* The mask draws a 1px edge inside the box rather than consuming content.
-   The inset shadow below remains a visible edge without mask support. */
-.frame--emphasis-hero::before,
-.frame[data-emphasis="hero"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  padding: 1px;
-  border-radius: inherit;
-  background: var(--uv-card-edge);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-@supports not ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
-  .p-card::before,
-  .frame::before { display: none; }
-}
-
 /* Static, faint grain. It has no interaction or geometry and never animates. */
 .frame--emphasis-hero::after,
 .frame[data-emphasis="hero"]::after {
@@ -173,7 +150,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
    the approved masthead's type, disclosure and responsive control grouping. */
 .board__header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(10rem, 13rem) minmax(10rem, 16rem) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem) auto;
   align-items: end;
   gap: 12px 20px;
   padding: 24px 22px 20px;
@@ -200,33 +177,8 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   font: 400 12px/1.45 var(--uv-font-ui);
   color: var(--p-text-muted-color);
 }
-.board__disclosure {
-  grid-area: 1 / 2;
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  max-inline-size: 100%;
-}
-.board__badge {
-  display: inline-flex;
-  max-inline-size: 100%;
-  padding: 6px 11px;
-  border: 1px solid var(--p-primary-color);
-  border-radius: 5px;
-  color: var(--p-text-color);
-  background: var(--p-content-background);
-  font: 600 12px/1.45 var(--uv-font-ui);
-}
-.board__badge-note {
-  display: block;
-  margin: 0;
-  color: var(--p-text-muted-color);
-  font: 400 11px/1.45 var(--uv-font-ui);
-}
 .board__controls {
-  grid-area: 1 / 3;
+  grid-area: 1 / 2;
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -234,7 +186,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-.board__header .board__toolbar { grid-area: 1 / 4; padding: 0; }
+.board__header .board__toolbar { grid-area: 1 / 3; padding: 0; }
 .board__header .selections { grid-column: 1 / -1; min-inline-size: 0; }
 .board__controls dash-select { display: block; }
 .board__controls .frame {
@@ -328,27 +280,18 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   border-radius: var(--p-content-border-radius);
   background: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass);
   box-shadow: var(--uv-card-shadow);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   pointer-events: none;
 }
 .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"] {
   background: transparent !important;
   box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"]::before { display: none; }
 .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily_context"] { z-index: 1; }
-/* One alignment and a continuous guide connect the growth reading and the
-   combined report context and methodology into the desktop narrative rail. */
-@container board (min-width: 1120px) {
-  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="growth"]::before,
-  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="supporting"]::before {
-    content: "";
-    position: absolute;
-    inset: 8px auto -8px 8px;
-    border-inline-start: 1px solid var(--uv-border);
-    pointer-events: none;
-  }
-  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="supporting"]::before { inset-block-end: 8px; }
-}
 /* Narrow time plots scroll inside the module's own chart viewport, which adds
    the scrollbar and its cue only when the plot does not fit. Colour that bar. */
 .dash-chart__viewport--scrolls {
@@ -357,22 +300,18 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 @container board (max-width: 959px) {
   .board[data-page-url$="/demo_ultraviolet"] .board__header { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding-block: 16px; }
   .board[data-page-url$="/demo_ultraviolet"] .board__heading { grid-area: 1 / 1 / 2 / -1; }
-  .board[data-page-url$="/demo_ultraviolet"] .board__disclosure { grid-area: 2 / 1; }
-  .board[data-page-url$="/demo_ultraviolet"] .board__controls { grid-area: 3 / 1; }
-  .board[data-page-url$="/demo_ultraviolet"] .board__header .board__toolbar { grid-area: 3 / 2; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__controls { grid-area: 2 / 1; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__header .board__toolbar { grid-area: 2 / 2; }
 }
 @container board (min-width: 451px) and (max-width: 959px) {
   .board[data-page-url$="/demo_ultraviolet"] .board__heading { grid-area: 1 / 1; }
-  .board[data-page-url$="/demo_ultraviolet"] .board__disclosure { grid-area: 1 / 2; max-inline-size: 12rem; }
   .board[data-page-url$="/demo_ultraviolet"] .board__controls { grid-area: 2 / 1; }
   .board[data-page-url$="/demo_ultraviolet"] .board__header .board__toolbar { grid-area: 2 / 2; }
 }
 @container board (max-width: 450px) {
-  .board[data-page-url$="/demo_ultraviolet"] .board__disclosure { grid-area: 2 / 1 / 3 / -1; }
   .board[data-page-url$="/demo_ultraviolet"] .board__header { padding: 12px 22px; gap: 6px 10px; }
   .board__eyebrow { margin-block-end: 4px; }
   .board__subtitle { margin-block-start: 6px; }
-  .board__badge { flex: 0 0 auto; padding: 4px 8px; }
   .board__title { font-size: 28px; }
 }
 
@@ -415,22 +354,6 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   outline-offset: var(--p-focus-ring-offset);
 }
 
-/* Opt-in classes for real disclosure/hero markup. CSS never generates factual
-   text. The host marker must be outside the scrolling navigation region. */
-.uv-demo-badge,
-[data-demo-data] {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  padding: 0.25rem 0.625rem;
-  border: 1px solid var(--uv-control-border);
-  border-radius: 999px;
-  background: var(--p-highlight-background);
-  color: var(--p-highlight-color);
-  font: 600 0.875rem/1.4 var(--uv-font-ui);
-}
-
 .uv-growth {
   font: 600 clamp(5.625rem, 8vw, 7rem)/1 var(--p-font-heading-family);
   font-variant-numeric: tabular-nums lining-nums;
@@ -438,6 +361,11 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily"]::before {
+    background-image: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-opaque);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
   .p-card,
   .frame:not(.frame--inline) {
     background-color: var(--p-content-background) !important;
@@ -455,9 +383,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 
 @media (prefers-reduced-motion: reduce) {
   .p-card,
-  .frame,
-  .uv-demo-badge,
-  [data-demo-data] { transition: none; }
+  .frame { transition: none; }
 }
 
 @media (forced-colors: active) {

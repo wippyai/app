@@ -236,8 +236,8 @@ local function main()
     case("shared header, hero details, support cards and quiet notes expose scope", function()
         local s = ultraviolet.spec()
         equal(s.header.eyebrow, "AI usage intelligence")
-        equal(s.header.badge, "Demo data")
-        equal(s.header.badge_note, "Illustrative figures, not customer data")
+        equal(s.header.badge, nil)
+        equal(s.header.badge_note, nil)
         equal(s.header.controls[1], "model_picker"); equal(#s.header.controls, 1)
         assert(s.header.subtitle:find("28 Aug to 25 Nov 2026", 1, true))
         equal(s.footer, "report")
@@ -319,7 +319,7 @@ local function main()
         assert(292 - 44 >= 240, "desktop rail below hero minimum")
         equal(s.layout.layouts.default.children[1].panel, "growth")
         equal(s.layout.layouts.default.children[2].panel, "daily")
-        equal(s.layout.layouts.md.children[1].panel, "growth")
+        equal(s.layout.layouts.md.children[1].children[1].panel, "growth")
         equal(s.layout.layouts.laptop.children[1].direction, "horizontal")
         equal(s.layout.layouts.laptop.children[1].children[1].panel, "growth")
         equal(s.layout.layouts.laptop.children[2].panel, "daily")
@@ -355,9 +355,9 @@ local function main()
             local spend_content = (sample[1] == "xl" or sample[1] == "laptop") and 303 or 275
             assert(slots.spend.height - 68 >= spend_content, "spend must fit measured content")
             local group = sample[1] == "xl" and tree.children[1].children[2].children[4].children[3]
-                or sample[1] == "lg" and tree.children[1].children[2].children[4].children[2].children[1]
+                or sample[1] == "lg" and tree.children[1].children[2].children[4].children[1].children[1]
                 or sample[1] == "laptop" and tree.children[5].children[3]
-                or sample[1] == "md" and tree.children[5].children[2].children[1] or tree.children[8]
+                or sample[1] == "md" and tree.children[5].children[1].children[1] or tree.children[8]
             equal(group.panel, "tokens")
             assert(slots.tokens.height - 68 >= 360, "token legend must fit the active claim")
             local function extent(node)
