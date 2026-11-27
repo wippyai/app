@@ -193,7 +193,7 @@ local function main()
         local result, err = views.totals({ args = { model = "unknown" } })
         equal(result, nil); assert(err)
     end)
-    case("page uses nine synthetic bindings and complete layouts excluding header controls", function()
+    case("page uses eight synthetic bindings and complete layouts excluding header controls", function()
         local spec = ultraviolet.spec()
         equal(spec.id, "demo_ultraviolet")
         equal(spec.title, "Usage growth in 90 days")
@@ -202,9 +202,9 @@ local function main()
             assert(binding.ref:match("^demo%.ultraviolet:"))
             ids[#ids + 1] = binding.ref
         end
-        equal(#ids, 9, "page-local point budget")
+        equal(#ids, 8, "page-local point budget")
         table.sort(ids)
-        io.print("Point ids (9 of 12): " .. table.concat(ids, ", "))
+        io.print("Point ids (8 of 12): " .. table.concat(ids, ", "))
         equal(spec.data.apps, nil); equal(spec.tiles.apps, nil)
         equal(spec.data.latency, nil); equal(spec.data.scope_notes, nil)
         equal(spec.tiles.scope_notes, nil)
@@ -214,7 +214,7 @@ local function main()
             assert(allowed[tile.type]); tile_list[#tile_list + 1] = id .. "=" .. tile.type
         end
         table.sort(tile_list)
-        equal(#tile_list, 12)
+        equal(#tile_list, 11)
         io.print("Tiles: " .. table.concat(tile_list, ", "))
         for _, layout in pairs(spec.layout.layouts) do
             local seen = {}
@@ -306,13 +306,15 @@ local function main()
         equal(analysis.children[3].children[2].panel, "adoption")
         equal(analysis.children[4].children[1].children[1].panel, "spend")
         equal(analysis.children[4].children[2].children[1].panel, "sessions")
-        equal(analysis.children[4].children[3].children[1].panel, "tokens")
-        equal(analysis.children[4].children[3].children[2].panel, "token_counts")
+        equal(analysis.children[4].children[3].panel, "tokens")
+        equal(s.tiles.token_counts, nil)
+        equal(s.data.token_counts, nil)
+        equal(s.tiles.tokens.options.size, "values")
+        equal(s.tiles.tokens.options.unit, " tokens")
         equal(desktop[1].children[1].children[2].panel, "supporting")
         equal(#desktop[1].children[1].children, 2)
         equal(s.tiles.report_context, nil)
         equal(s.tiles.daily_context.options.size, "note")
-        equal(s.tiles.token_counts.options.size, "note")
         assert(views.supporting().text:find(views.report_context().text, 1, true))
         assert(292 - 44 >= 240, "desktop rail below hero minimum")
         equal(s.layout.layouts.default.children[1].panel, "growth")
@@ -330,10 +332,9 @@ local function main()
         local s = ultraviolet.spec()
         for _, sample in ipairs({ { 378, 294 }, { 334, 294 } }) do
             local slots = check_layout.resolve(s.layout.layouts.default, sample[1])
-            -- Stats retain the audit's 294 px content. Exact counts lose only
-            -- the text renderer's 24 px padding through the facade theme.
+            -- Stats retain the audit's 294 px content. Values share one chart.
             assert(slots.stats.height - 68 >= sample[2], "phone stats allowance hides readings")
-            assert(slots.token_counts.height - 68 >= 119, "token count allowance needs an inner scroll")
+            assert(slots.tokens.height - 68 >= 360, "integrated token chart needs its value-legend claim")
         end
         for _, input in ipairs({ {}, { args = { model = "gpt-4-1-mini" } } }) do
             local summary = views.summary(input)
@@ -347,19 +348,18 @@ local function main()
     end)
     case("spend fits the audit content and token counts stay attached in shorter layouts", function()
         local s = ultraviolet.spec()
-        for _, sample in ipairs({ { "xl", 1204, 1630 }, { "lg", 1130, 1790 }, { "laptop", 1044, 2230 }, { "md", 756, 2770 }, { "default", 378, 3600 } }) do
+        for _, sample in ipairs({ { "xl", 1204, 1626 }, { "lg", 1130, 1830 }, { "laptop", 1044, 2230 }, { "md", 756, 2770 }, { "sm", 378, 3480 } }) do
             local tree = s.layout.layouts[sample[1]]
             local slots = check_layout.resolve(tree, sample[2])
             -- Real browser content includes padding and the facade's 48 px value.
-            local spend_content = sample[1] == "xl" and 303 or 275
+            local spend_content = (sample[1] == "xl" or sample[1] == "laptop") and 303 or 275
             assert(slots.spend.height - 68 >= spend_content, "spend must fit measured content")
             local group = sample[1] == "xl" and tree.children[1].children[2].children[4].children[3]
-                or sample[1] == "lg" and tree.children[1].children[2].children[5]
-                or sample[1] == "laptop" and tree.children[6]
-                or sample[1] == "md" and tree.children[7] or tree.children[8]
-            equal(group.children[1].panel, "tokens")
-            equal(group.children[2].panel, "token_counts")
-            equal(group.direction, (sample[1] == "default" or sample[1] == "xl") and "vertical" or "horizontal")
+                or sample[1] == "lg" and tree.children[1].children[2].children[4].children[2].children[1]
+                or sample[1] == "laptop" and tree.children[5].children[3]
+                or sample[1] == "md" and tree.children[5].children[2].children[1] or tree.children[8]
+            equal(group.panel, "tokens")
+            assert(slots.tokens.height - 68 >= 360, "token legend must fit the active claim")
             local function extent(node)
                 local fixed = node.size and tonumber(node.size:match("^(%d+)px$"))
                 if fixed then return fixed end
@@ -408,10 +408,11 @@ local function main()
         -- Browser previews consume the tested spec instead of duplicating its layout.
         io.print("ULTRAVIOLET_BROWSER_SPEC " .. json.encode(s))
         for _, sample in ipairs({ { 1920, 1684 }, { 1440, 1204 }, { 1366, 1130 }, { 1280, 1044 }, { 768, 756 }, { 390, 378 },
-            { 0, 364 }, { 0, 700 }, { 0, 999 }, { 0, 1000 }, { 0, 1119 }, { 0, 1120 }, { 0, 1143 }, { 0, 1144 } }) do
+            { 0, 334 }, { 0, 364 }, { 0, 450 }, { 0, 451 }, { 0, 699 }, { 0, 700 }, { 0, 999 }, { 0, 1000 }, { 0, 1119 }, { 0, 1120 }, { 0, 1143 }, { 0, 1144 } }) do
             local viewport, width = sample[1], sample[2]
             local key = width >= s.layout.breakpoints.xl and "xl" or width >= s.layout.breakpoints.lg and "lg"
-                or width >= s.layout.breakpoints.laptop and "laptop" or width >= s.layout.breakpoints.md and "md" or "default"
+                or width >= s.layout.breakpoints.laptop and "laptop" or width >= s.layout.breakpoints.md and "md"
+                or width >= s.layout.breakpoints.sm and "sm" or "default"
             local slots = check_layout.resolve(s.layout.layouts[key], width)
             local spans = {}
             for id, dimensions in pairs(slots) do

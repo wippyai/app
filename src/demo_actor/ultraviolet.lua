@@ -18,9 +18,9 @@ end
 function M.spec()
     local data = {}
     local filtered = { summary = true, daily_calls = true, weekly_calls_by_model = true,
-        token_kinds = true, token_counts = true, daily_context = true }
+        token_kinds = true, daily_context = true }
     for _, name in ipairs({ "summary", "daily_calls", "weekly_calls_by_model", "model_options",
-        "adoption", "token_kinds", "token_counts", "daily_context", "supporting" }) do
+        "adoption", "token_kinds", "daily_context", "supporting" }) do
         data[name] = { kind = "function", ref = "demo.ultraviolet:" .. name,
             args = filtered[name] and { model = { ["$param"] = "model" },
                 start_date = "2026-08-28", end_date = "2026-11-25" } or nil }
@@ -60,8 +60,6 @@ function M.spec()
                 { field = "weekly_active_users", label = "Weekly active users", unit = " people" },
             }),
         tokens = chart("token_kinds", "doughnut", "kind", "tokens", "Token mix"),
-        token_counts = { type = "text", data = { main = "token_counts" }, emphasis = "quiet",
-            options = { label = "Exact token counts", size = "note" } },
         stats = { type = "stats", data = { main = "summary" }, emphasis = "quiet", options = { columns = 8, items = {
             { field = "sessions", label = "Sessions / All models" },
             { field = "active_users", label = "Active users / All models" },
@@ -76,20 +74,20 @@ function M.spec()
             options = { label = "Report context, methodology and source" } },
     }
     tiles.growth.emphasis, tiles.daily.emphasis, tiles.tokens.emphasis = "quiet", "hero", "quiet"
+    tiles.tokens.options.size, tiles.tokens.options.unit = "values", " tokens"
     -- The narrative spans the full desktop analysis. Header controls are outside the trees.
     local analysis = column({
         slot("daily", "388px"), slot("daily_context", "110px"),
         row("388px", { slot("weekly", "1fr"), slot("adoption", "284px") }),
-        row("576px", { column({ slot("spend", "376px") }, "1fr"),
+        row("428px", { column({ slot("spend", "376px") }, "1fr"),
             column({ slot("sessions", "308px") }, "1fr"),
-            column({ slot("tokens", "388px"), slot("token_counts", "188px") }, "1fr") }),
+            slot("tokens", "1fr") }),
     }, "1fr")
-    -- Laptop desktops keep the narrative rail, with two support columns so
-    -- each KPI retains its 240 px content claim. Wider desktops fit three.
+    -- Two support columns retain 240 px content claims beside the desktop rail.
+    -- Stack the KPIs beside one integrated token figure. Wider boards fit three.
     local laptop_analysis = column({ analysis.children[1], analysis.children[2], analysis.children[3],
-        row("348px", { column({ slot("spend", "348px") }, "1fr"),
-            column({ slot("sessions", "308px") }, "1fr") }),
-        row("388px", { slot("tokens", "2fr"), slot("token_counts", "1fr") }) }, "1fr")
+        row("656px", { column({ slot("spend", "348px"), slot("sessions", "308px") }, "1fr"),
+            column({ slot("tokens", "428px") }, "1fr") }) }, "1fr")
     local function desktop(body, height)
         return column({ row(height, { column({ slot("growth", "428px"),
             slot("supporting", "340px") }, "292px"), body }), slot("stats", "164px") })
@@ -97,19 +95,24 @@ function M.spec()
     -- A 1044 px laptop board cannot fit the rail plus a 500 px weekly plot and
     -- adoption. Put the narrative above the analysis instead of stacking it all.
     local compact_laptop = column({
-        row("428px", { slot("growth", "1fr"), slot("supporting", "1fr") }),
+        row("356px", { slot("growth", "1fr"), slot("supporting", "1fr") }),
         analysis.children[1], analysis.children[2], analysis.children[3],
-        laptop_analysis.children[4], laptop_analysis.children[5], slot("stats", "164px"),
+        analysis.children[4], slot("stats", "164px"),
     })
-    local tablet = column({ slot("growth", "428px"), analysis.children[1], analysis.children[2],
+    local tablet = column({ slot("growth", "348px"), analysis.children[1], analysis.children[2],
         slot("weekly", "388px"), laptop_analysis.children[4],
         row("388px", { slot("adoption", "1fr"), slot("supporting", "1fr") }),
-        laptop_analysis.children[5], slot("stats", "220px") })
+        slot("stats", "220px") })
     local phone = column({ slot("growth", "428px"), analysis.children[1], slot("daily_context", "124px"),
         slot("weekly", "388px"), slot("adoption", "388px"),
         slot("spend", "348px"), slot("sessions", "308px"),
-        column({ slot("tokens", "388px"), slot("token_counts", "188px") }, "576px"),
+        slot("tokens", "428px"),
         slot("stats", "362px"), slot("supporting", "280px") })
+    -- The board's effective minimum is 364 px. Retain the taller allocation
+    -- below it for callers that inspect smaller explicit layouts.
+    local compact_phone = column({ slot("growth", "348px"), analysis.children[1], slot("daily_context", "124px"),
+        phone.children[4], phone.children[5], phone.children[6], phone.children[7],
+        phone.children[8], phone.children[9], phone.children[10] })
     return {
         spec = "wippy.dashboard_page/v1", publish = true,
         id = "demo_ultraviolet", title = "Usage growth in 90 days", route = "/dash/ultraviolet",
@@ -121,13 +124,14 @@ function M.spec()
         params = { model = { type = "select", label = "Model", options = { data = "model_options" } } },
         data = data, tiles = tiles,
         layout = {
-            breakpoints = { md = 700, laptop = 1000, lg = 1120, xl = 1144 },
+            breakpoints = { sm = 364, md = 700, laptop = 1000, lg = 1120, xl = 1144 },
             layouts = {
                 default = phone,
+                sm = compact_phone,
                 md = tablet,
                 laptop = compact_laptop,
-                lg = desktop(laptop_analysis, "1622px"),
-                xl = desktop(analysis, "1462px"),
+                lg = desktop(laptop_analysis, "1542px"),
+                xl = desktop(analysis, "1314px"),
             },
         },
     }
