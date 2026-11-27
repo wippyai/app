@@ -5,7 +5,8 @@ import { defineConfig, devices } from '@playwright/test'
  * Playwright config for the app-template e2e suite.
  *
  * Expects:
- *  - wippy server running on :8086 (or whatever `WIPPY_URL` is set to).
+ *  - An isolated loopback Wippy server explicitly selected with `WIPPY_URL`,
+ *    for example WIPPY_URL=http://127.0.0.1:8096. Port 8086 is forbidden.
  *    See `make.bat` / `make.ps1` in this repo to build the FE bundles.
  *  - Wippy FE Host dev server on :5173 (for the iframe-host UI). Repo:
  *    git@git.spiralscout.com:estimation-engine/gen-2-chat.git
@@ -16,7 +17,25 @@ import { defineConfig, devices } from '@playwright/test'
  * import above auto-loads `.env` from the cwd before defineConfig runs, so
  * the values land in `process.env` for the helpers in `e2e/helpers/login.ts`.
  */
-const WIPPY_URL = process.env.WIPPY_URL || 'http://localhost:8086'
+// This suite seeds and publishes pages. Validate before global setup or auth.
+const targetError = 'Unsafe E2E target: set WIPPY_URL to an explicit isolated HTTP(S) loopback URL '
+  + '(for example http://127.0.0.1:8096). Port 8086 and non-loopback hosts are forbidden.'
+const WIPPY_URL = process.env.WIPPY_URL
+if (!WIPPY_URL)
+  throw new Error(targetError)
+let target: URL
+try {
+  target = new URL(WIPPY_URL)
+}
+catch {
+  throw new Error(targetError)
+}
+if (!['http:', 'https:'].includes(target.protocol)
+  || !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)
+  || target.port === '8086'
+  || target.username || target.password
+  || target.pathname !== '/' || target.search || target.hash)
+  throw new Error(targetError)
 
 export default defineConfig({
   testDir: './e2e',

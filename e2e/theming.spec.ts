@@ -20,7 +20,7 @@
 import { expect, test } from '@playwright/test'
 import { loginAsAdmin } from './helpers/login'
 import { openInShell } from './helpers/page-watch'
-import { answerReads, frame, publish, ready, remove } from './dashboards-wp5.support'
+import { answerReads, frame, publishPage, ready } from './dashboards-wp5.support'
 
 const CSS_VARS_PATH = '/api/public/facade/variables.css'
 const CONFIG_PATH = '/api/public/facade/config'
@@ -126,7 +126,7 @@ test.describe('facade theming: production Ultraviolet', () => {
       for (const shade of [0, 50, 100, 200, 300, 400, 500, 600, 700, 800, 850, 900, 950])
         expect(vars[mode][`--p-surface-${shade}`]).toMatch(/^#[\da-f]{6}$/i)
       palette.forEach((color, index) => expect(vars[mode][`--dash-chart-${index + 1}`]).toBe(color))
-      expect(vars[mode]['--dash-chart-fill-opacity']).toBe('0.18')
+      expect(vars[mode]['--dash-chart-fill-opacity']).toBe('0.34')
       expect(vars[mode]['--p-content-border-radius']).toBe('28px')
     }
     expect(vars['@light']['--uv-ground']).toBe('#eeeafa')
@@ -173,31 +173,37 @@ test.describe('facade theming: production Ultraviolet', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.emulateMedia({ colorScheme: 'light' })
     await loginAsAdmin(page)
+    const shell = page.frameLocator('iframe[name="wippy:page:app.views:main"]')
+    const sidebar = shell.getByRole('complementary', { name: 'App sidebar' })
+    await expect(sidebar.getByRole('button', { name: 'LLM usage', exact: true })).toBeVisible({ timeout: 20_000 })
     const probe = {
       id: 'fx_ultraviolet_theme', title: 'Theme test probe', route: '/fx/ultraviolet-theme',
+      header: { badge: 'Demo data', badge_note: 'Illustrative figures, not customer data' },
       data: {
         n: { kind: 'function', ref: 'app.dashboards_fixtures:numbers', args: {} },
         r: { kind: 'function', ref: 'app.dashboards_fixtures:echo', args: {} },
-        d: { kind: 'function', ref: 'app.dashboards_fixtures:echo', args: {} },
       },
       actions: {},
       tiles: {
         theme_kpi: { type: 'kpi', data: { main: 'n' }, fields: { value: 'value' } },
-        growth_story: { type: 'text', data: { main: 'r' } },
-        story: { type: 'text', data: { main: 'd' } },
+        theme_hero: { type: 'kpi', emphasis: 'hero', data: { main: 'n' }, fields: { value: 'value' } },
+        story: { type: 'text', data: { main: 'r' } },
       },
-      rows: [['theme_kpi'], ['growth_story'], ['story']],
+      rows: [['theme_kpi', 'theme_hero'], ['story']],
     }
+    const token = await page.evaluate(() => JSON.parse(localStorage.getItem('@wippy_token_info') || 'null')?.token as string)
     try {
       await answerReads(page, probe.id, {
         n: ready('n', frame([{ name: 'value', type: 'number', role: 'measure' }], [[42]])),
         r: ready('r', { text: '# +38%\n\nIllustrative theme probe' }),
-        d: ready('d', { text: '**Demo data: illustrative figures, not customer data**' }),
       })
-      await publish(page, probe)
-      await openInShell(page, `/home${probe.route}`)
-      const shell = page.frameLocator('iframe[name="wippy:page:app.views:main"]')
-      const sidebar = shell.getByRole('complementary', { name: 'App sidebar' })
+      const published = await test.step('Publish theme probe', () => publishPage(page, { spec: 'wippy.dashboard_page/v1', publish: true, ...probe }), { timeout: 15_000 })
+      expect(published.status, published.body).toBe(200)
+      // Reload the route list without waiting for external font traffic to idle.
+      // Live publication routing is covered separately by app-nav.spec.ts.
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(sidebar.getByRole('button', { name: 'LLM usage', exact: true })).toBeVisible({ timeout: 20_000 })
+      await test.step('Open theme probe', () => openInShell(page, `/home${probe.route}`), { timeout: 15_000 })
       await expect(sidebar).toBeVisible()
       await expect.poll(async () => {
         for (const candidate of page.frames()) {
@@ -214,12 +220,17 @@ test.describe('facade theming: production Ultraviolet', () => {
         throw new Error('Dashboard theme probe did not mount')
       const card = dashboard.locator('[data-tile-id="theme_kpi"]')
       const value = card.locator('.dash-kpi__value')
-      const hero = dashboard.locator('[data-tile-id="growth_story"] h1')
-      const disclosure = dashboard.locator('[data-tile-id="story"] strong')
+      const heroCard = dashboard.locator('[data-tile-id="theme_hero"]')
+      await expect(heroCard).toHaveAttribute('data-emphasis', 'hero')
+      const hero = dashboard.locator('[data-tile-id="story"] h1')
+      const disclosure = dashboard.locator('[data-header-badge]')
       await expect(hero).toHaveText('+38%')
       await expect(hero).toHaveCSS('font-size', '112px')
-      await expect(disclosure).toHaveCSS('display', 'inline-flex')
-      await expect(disclosure).toHaveCSS('border-radius', '999px')
+      await expect(disclosure).toHaveText('Demo data')
+      await expect(dashboard.locator('.board__badge-note')).toHaveText('Illustrative figures, not customer data')
+      // An inline-flex item in the disclosure's flex row computes to flex.
+      await expect(disclosure).toHaveCSS('display', 'flex')
+      await expect(disclosure).toHaveCSS('border-radius', '5px')
       const loadedFonts = await dashboard.evaluate(async () => {
         const ui = await document.fonts.load('400 14px "Figtree"')
         const display = await document.fonts.load('600 32px "Outfit"')
@@ -234,23 +245,32 @@ test.describe('facade theming: production Ultraviolet', () => {
       ]) {
         await shell.getByRole('button', { name: mode, exact: true }).click()
         await expect(sidebar).toHaveCSS('color', text)
+        await expect(disclosure).toHaveCSS('color', text)
         await expect(card).toHaveCSS('color', text)
         await expect(value).toHaveCSS('color', text)
         await expect(card).toHaveCSS('border-radius', '28px')
         await expect(card).toHaveCSS('border-top-width', '0px')
-        await expect(card).toHaveCSS('margin-top', '7px')
+        await expect(card).toHaveCSS('margin-top', '12px')
         await expect(card.locator('.frame__meta')).toHaveCSS('height', '24px')
         await expect.poll(() => value.evaluate(el =>
           el.ownerDocument.defaultView!.getComputedStyle(el).getPropertyValue('--dash-chart-1').trim(),
         )).toBe(accent)
         expect(await card.evaluate(el => el.getRootNode() instanceof ShadowRoot)).toBe(true)
         expect(await value.evaluate(el => el.getRootNode() instanceof ShadowRoot)).toBe(true)
-        expect(await card.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+        const background = await card.evaluate(el => getComputedStyle(el).backgroundImage)
+        expect(background).toContain('linear-gradient')
+        expect(background).not.toContain('radial-gradient')
+        await expect(heroCard).toHaveCSS('color', text)
+        await expect(heroCard).toHaveCSS('border-radius', '28px')
+        expect(await heroCard.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
         expect(await value.evaluate(el => getComputedStyle(el).fontFamily)).toContain('Outfit')
       }
     }
     finally {
-      await remove(page, probe.id)
+      const removed = await page.request.delete(`/api/v1/dashboards/pages/${probe.id}`, {
+        headers: { Authorization: `Bearer ${token}` }, timeout: 10_000,
+      })
+      expect([200, 404]).toContain(removed.status())
     }
   })
 })

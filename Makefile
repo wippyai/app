@@ -136,8 +136,9 @@ lint-lua:
 .PHONY: test-demo-ultraviolet
 # Pure CLI scenario checks. No application services or database are loaded.
 test-demo-ultraviolet:
-	node scripts/prepare-ultraviolet-tests.mjs
-	cd .local/tmp/tmp-ultraviolet-tests && $(WIPPY) test
+	DASHBOARDS_DIR="$(DASHBOARDS_DIR)" node scripts/prepare-ultraviolet-tests.mjs
+	wippy_bin="$(WIPPY)"; case "$$wippy_bin" in /*|[A-Za-z]:/*) ;; */*|*\\*) wippy_bin="$(CURDIR)/$$wippy_bin" ;; esac; \
+		cd .local/tmp/tmp-ultraviolet-tests && "$$wippy_bin" test
 
 clean-build: tile-helper
 	cd frontend/applications/main && rm -rf node_modules package-lock.json && npm install && npm run build -- --outDir ../../../static/app/main --emptyOutDir

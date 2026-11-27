@@ -113,10 +113,14 @@ export async function monitor(page: Page, name: string): Promise<void> {
     // document while they run (trace of 2026-11-25: list aborted at .544, new /home document at .604). Like the
     // module bundles, they are excused only when the frame really got a new document or was removed.
     const hostModule = /^\/@static-[a-z0-9-]+\/[^/]+\//.test(path) || /^\/api\/public\/pages\/(list|routes)$/.test(path)
+    // Ultraviolet fonts can still be loading when sign-in replaces the document.
+    // Require the same recorded document replacement as a cancelled module load.
+    const themeFont = r.resourceType() === 'font' && new URL(r.url()).hostname === 'fonts.gstatic.com'
+      && /^\/s\/(figtree|outfit)\//.test(path)
     if (reason === 'net::ERR_ABORTED' && r.method() === 'GET' && hostLoad) {
       watch.aborted.push(line)
     }
-    else if (reason === 'net::ERR_ABORTED' && r.method() === 'GET' && hostModule) {
+    else if (reason === 'net::ERR_ABORTED' && r.method() === 'GET' && (hostModule || themeFont)) {
       let frame: Frame | undefined
       try {
         frame = r.frame()

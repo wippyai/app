@@ -295,8 +295,13 @@ try {
         '^test-demo-ultraviolet$' {
             $wippyBin = Resolve-WippyBinary
             if (Test-Path -LiteralPath $wippyBin -PathType Leaf) { $wippyBin = (Resolve-Path -LiteralPath $wippyBin).Path }
-            node scripts/prepare-ultraviolet-tests.mjs
-            if ($LASTEXITCODE -ne 0) { throw "Ultraviolet test preparation failed (exit $LASTEXITCODE)" }
+            $previousDashboardsDir = $env:DASHBOARDS_DIR
+            if ($DashboardsDir) { $env:DASHBOARDS_DIR = (Resolve-Path -LiteralPath $DashboardsDir).Path }
+            try {
+                node scripts/prepare-ultraviolet-tests.mjs
+                if ($LASTEXITCODE -ne 0) { throw "Ultraviolet test preparation failed (exit $LASTEXITCODE)" }
+            }
+            finally { $env:DASHBOARDS_DIR = $previousDashboardsDir }
             Push-Location "$PSScriptRoot/.local/tmp/tmp-ultraviolet-tests"
             try {
                 & $wippyBin test

@@ -10,8 +10,13 @@ const workspace = await readFile(path.join(root, '.wippy.workspace.yaml'), 'utf8
   if (error.code === 'ENOENT') return ''
   throw error
 })
-const replacement = workspace.match(/^\s*wippy\/dashboards:\s*["']?([^\r\n"'#]+)["']?\s*$/m)?.[1]?.trim()
-const moduleRoot = process.env.DASHBOARDS_DIR || replacement || path.join(root, '.wippy', 'vendor', 'wippy', 'dashboards')
+const scalar = workspace.match(/^\s*wippy\/dashboards:[ \t]*(.+)$/m)?.[1]?.trim()
+// Match make.ps1: quoted values end at the closing quote; plain values
+// end before a whitespace-prefixed YAML comment. Inner spaces stay.
+const replacement = scalar?.match(/^"([^"]*)"|^'([^']*)'/)?.slice(1).find(value => value !== undefined)
+  ?? scalar?.replace(/\s+#.*$/, '').trim()
+const moduleRoot = path.resolve(root, process.env.DASHBOARDS_DIR || replacement || path.join(root, '.wippy', 'vendor', 'wippy', 'dashboards'))
+console.log(`Ultraviolet test module: ${moduleRoot}`)
 const files = [
   ['test/demo_ultraviolet/wippy.lock', 'wippy.lock'],
   ['test/demo_ultraviolet/_index.yaml', 'src/tests/_index.yaml'],
