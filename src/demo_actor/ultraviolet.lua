@@ -78,31 +78,38 @@ function M.spec()
     tiles.growth.emphasis, tiles.daily.emphasis, tiles.tokens.emphasis = "quiet", "hero", "quiet"
     -- The narrative spans the full desktop analysis. Header controls are outside the trees.
     local analysis = column({
-        slot("daily", "392px"), slot("daily_context", "110px"),
-        row("392px", { slot("weekly", "1fr"), slot("adoption", "284px") }),
-        row("568px", { column({ slot("spend", "420px") }, "1fr"),
+        slot("daily", "388px"), slot("daily_context", "110px"),
+        row("388px", { slot("weekly", "1fr"), slot("adoption", "284px") }),
+        row("576px", { column({ slot("spend", "376px") }, "1fr"),
             column({ slot("sessions", "308px") }, "1fr"),
-            column({ slot("tokens", "392px"), slot("token_counts", "176px") }, "1fr") }),
+            column({ slot("tokens", "388px"), slot("token_counts", "188px") }, "1fr") }),
     }, "1fr")
     -- Laptop desktops keep the narrative rail, with two support columns so
     -- each KPI retains its 240 px content claim. Wider desktops fit three.
     local laptop_analysis = column({ analysis.children[1], analysis.children[2], analysis.children[3],
-        row("420px", { column({ slot("spend", "420px") }, "1fr"),
+        row("348px", { column({ slot("spend", "348px") }, "1fr"),
             column({ slot("sessions", "308px") }, "1fr") }),
-        row("392px", { slot("tokens", "2fr"), slot("token_counts", "1fr") }) }, "1fr")
+        row("388px", { slot("tokens", "2fr"), slot("token_counts", "1fr") }) }, "1fr")
     local function desktop(body, height)
         return column({ row(height, { column({ slot("growth", "428px"),
-            slot("supporting", "384px") }, "292px"), body }), slot("stats", "180px") })
+            slot("supporting", "340px") }, "292px"), body }), slot("stats", "164px") })
     end
-    local function stacked(hero_height, stats_height, notes_height, tablet)
-        local token_group = tablet
-            and row("392px", { slot("tokens", "2fr"), slot("token_counts", "1fr") })
-            or column({ slot("tokens", "392px"), slot("token_counts", "176px") }, "568px")
-        return column({ slot("growth", hero_height), slot("daily", "392px"), slot("daily_context", tablet and "110px" or "132px"),
-            slot("weekly", "392px"), slot("adoption", "392px"),
-            slot("spend", "420px"), slot("sessions", "308px"), token_group,
-            slot("stats", stats_height), slot("supporting", notes_height) })
-    end
+    -- A 1044 px laptop board cannot fit the rail plus a 500 px weekly plot and
+    -- adoption. Put the narrative above the analysis instead of stacking it all.
+    local compact_laptop = column({
+        row("428px", { slot("growth", "1fr"), slot("supporting", "1fr") }),
+        analysis.children[1], analysis.children[2], analysis.children[3],
+        laptop_analysis.children[4], laptop_analysis.children[5], slot("stats", "164px"),
+    })
+    local tablet = column({ slot("growth", "428px"), analysis.children[1], analysis.children[2],
+        slot("weekly", "388px"), laptop_analysis.children[4],
+        row("388px", { slot("adoption", "1fr"), slot("supporting", "1fr") }),
+        laptop_analysis.children[5], slot("stats", "220px") })
+    local phone = column({ slot("growth", "428px"), analysis.children[1], slot("daily_context", "124px"),
+        slot("weekly", "388px"), slot("adoption", "388px"),
+        slot("spend", "348px"), slot("sessions", "308px"),
+        column({ slot("tokens", "388px"), slot("token_counts", "188px") }, "576px"),
+        slot("stats", "362px"), slot("supporting", "280px") })
     return {
         spec = "wippy.dashboard_page/v1", publish = true,
         id = "demo_ultraviolet", title = "Usage growth in 90 days", route = "/dash/ultraviolet",
@@ -114,11 +121,12 @@ function M.spec()
         params = { model = { type = "select", label = "Model", options = { data = "model_options" } } },
         data = data, tiles = tiles,
         layout = {
-            breakpoints = { md = 700, lg = 1120, xl = 1144 },
+            breakpoints = { md = 700, laptop = 1000, lg = 1120, xl = 1144 },
             layouts = {
-                default = stacked("428px", "372px", "356px"),
-                md = stacked("428px", "220px", "288px", true),
-                lg = desktop(laptop_analysis, "1706px"),
+                default = phone,
+                md = tablet,
+                laptop = compact_laptop,
+                lg = desktop(laptop_analysis, "1622px"),
                 xl = desktop(analysis, "1462px"),
             },
         },

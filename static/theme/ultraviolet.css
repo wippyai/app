@@ -265,7 +265,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-kpi__details dt,
 .dash-stats dt { font: 400 12px/1.4 var(--uv-font-ui); }
 /* Short notes align with the chart content. Removing the renderer's second
-   inset also fits five exact token readings in their adjacent 176px slot. */
+   inset also fits five exact token readings in their adjacent 188px slot. */
 .dash-text { display: flow-root; padding: 0; }
 .p-select-label,
 .p-select-dropdown,
@@ -315,79 +315,82 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-stats { padding-inline: 0; }
 /* Notes share the frame's inset. Exact counts sit directly after their plot
    without another text inset or a separate panel surface. */
-.frame[data-tile-id="tokens"] { margin-block-end: 0; }
-.frame[data-tile-id="token_counts"] { margin-block-start: 0; }
+.board[data-page-url$="/demo_ultraviolet"] .frame:not(.frame--inline) { margin: 8px; }
+/* The surface gains 4 px per side while the content keeps its 22 px leading
+   edge and exact accounted width/height (16 + 28 = 24 + 20). */
+.board[data-page-url$="/demo_ultraviolet"] .frame:not(.frame--inline) .frame__body { padding: 14px; }
 /* The quiet token chart and exact readings share one guide when stacked.
    Side-by-side layouts already place the readings beside the marks. */
 @container board (min-width: 1144px) {
-  [data-wippy-panel-mount="tokens"]::before {
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="tokens"]::before {
     content: "";
     position: absolute;
-    inset: 12px auto -164px 12px;
+    inset: 8px auto -180px 8px;
     border-inline-start: 1px solid var(--uv-border);
     pointer-events: none;
   }
 }
 @container board (max-width: 699px) {
-  [data-wippy-panel-mount="tokens"]::before {
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="tokens"]::before {
     content: "";
     position: absolute;
-    inset: 12px auto -164px 12px;
+    inset: 8px auto -180px 8px;
     border-inline-start: 1px solid var(--uv-border);
     pointer-events: none;
   }
 }
 /* A shared daily surface includes the caption without changing either frame.
    The extension equals the caption slot in the page spec. */
-[data-wippy-panel-mount="daily"]::before {
+.board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily"]::before {
   content: "";
   position: absolute;
-  inset: 12px 12px calc(12px - var(--uv-daily-caption-slot, 110px));
+  inset: 8px 8px calc(8px - var(--uv-daily-caption-slot, 110px));
   border-radius: var(--p-content-border-radius);
   background: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass);
   box-shadow: var(--uv-card-shadow);
   pointer-events: none;
 }
-.frame[data-tile-id="daily"] {
+.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"] {
   background: transparent !important;
   box-shadow: none !important;
 }
-.frame[data-tile-id="daily"]::before { display: none; }
-[data-wippy-panel-mount="daily_context"] { z-index: 1; }
+.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"]::before { display: none; }
+.board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily_context"] { z-index: 1; }
 /* One alignment and a continuous guide connect the growth reading and the
    combined report context and methodology into the desktop narrative rail. */
 @container board (min-width: 1120px) {
-  [data-wippy-panel-mount="growth"]::before,
-  [data-wippy-panel-mount="supporting"]::before {
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="growth"]::before,
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="supporting"]::before {
     content: "";
     position: absolute;
-    inset: 12px auto -12px 12px;
+    inset: 8px auto -8px 8px;
     border-inline-start: 1px solid var(--uv-border);
     pointer-events: none;
   }
-  [data-wippy-panel-mount="supporting"]::before { inset-block-end: 12px; }
-}
-@container board (max-width: 699px) {
-  [data-wippy-panel-mount="daily"] { --uv-daily-caption-slot: 132px; }
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="supporting"]::before { inset-block-end: 8px; }
 }
 /* Narrow time plots scroll inside the module's own chart viewport, which adds
    the scrollbar and its cue only when the plot does not fit. Colour that bar. */
 .dash-chart__viewport--scrolls {
   scrollbar-color: var(--uv-accent) var(--uv-content);
 }
-/* The supported Markdown stylesheet must carry this consumer rule. Inherited
-   tokens set its 14px body role even across the nested shadow boundary. */
-.markdown-container,
-.markdown-container p { font-family: var(--uv-font-ui); font-size: 14px; }
 @container board (max-width: 959px) {
-  .board__header { grid-template-columns: minmax(0, 1fr) auto; }
-  .board__heading { grid-area: 1 / 1 / 2 / -1; }
-  .board__disclosure { grid-area: 2 / 1 / 3 / -1; }
-  .board__controls { grid-area: 3 / 1; }
-  .board__header .board__toolbar { grid-area: 3 / 2; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__header { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding-block: 16px; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__heading { grid-area: 1 / 1 / 2 / -1; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__disclosure { grid-area: 2 / 1; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__controls { grid-area: 3 / 1; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__header .board__toolbar { grid-area: 3 / 2; }
+}
+@container board (min-width: 451px) and (max-width: 959px) {
+  .board[data-page-url$="/demo_ultraviolet"] .board__heading { grid-area: 1 / 1; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__disclosure { grid-area: 1 / 2; max-inline-size: 12rem; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__controls { grid-area: 2 / 1; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__header .board__toolbar { grid-area: 2 / 2; }
 }
 @container board (max-width: 450px) {
-  .board__header { padding: 16px 22px; gap: 12px; }
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily"] { --uv-daily-caption-slot: 124px; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__disclosure { grid-area: 2 / 1 / 3 / -1; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__header { padding: 12px 22px; gap: 6px 10px; }
   .board__eyebrow { margin-block-end: 4px; }
   .board__subtitle { margin-block-start: 6px; }
   .board__badge { flex: 0 0 auto; padding: 4px 8px; }
