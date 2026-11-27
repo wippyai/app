@@ -1,0 +1,62 @@
+version: "1.0"
+namespace: demo.ultraviolet.test
+
+# Pure CLI harness: no application, HTTP server, credentials or database.
+entries:
+  - name: terminal
+    kind: terminal.host
+    lifecycle:
+      auto_start: true
+  - name: ultraviolet
+    kind: library.lua
+    source: file://ultraviolet.lua
+  - name: specs
+    kind: library.lua
+    source: file://specs.lua
+    imports:
+      ultraviolet: demo.ultraviolet.test:ultraviolet
+  - name: publish_stub
+    kind: library.lua
+    source: file://publish_stub.lua
+    modules: [json, registry]
+  - name: store_stub
+    kind: library.lua
+    source: file://publish_stub.lua
+    modules: [json, registry]
+  - name: build
+    kind: library.lua
+    source: file://build.lua
+    modules: [http, json]
+    imports:
+      publish: demo.ultraviolet.test:publish_stub
+      page_store: demo.ultraviolet.test:store_stub
+      specs: demo.ultraviolet.test:specs
+  - name: runner
+    kind: process.lua
+    source: file://dataset_test.lua
+    method: main
+    modules: [io, registry, json]
+    imports:
+      dataset: demo.ultraviolet:dataset
+      views: demo.ultraviolet:point_views
+      ultraviolet: demo.ultraviolet.test:ultraviolet
+      build: demo.ultraviolet.test:build
+      specs: demo.ultraviolet.test:specs
+      publish: demo.ultraviolet.test:publish_stub
+    meta:
+      command:
+        name: ultraviolet-test
+        short: Test the pure Ultraviolet demo scenario
+        use_case: test
+        host: demo.ultraviolet.test:terminal
+        security:
+          actor:
+            id: demo.ultraviolet.test:runner
+          policies:
+            - demo.ultraviolet.test:read_declarations
+  - name: read_declarations
+    kind: security.policy
+    policy:
+      resources: "demo.ultraviolet:*"
+      actions: registry.get
+      effect: allow

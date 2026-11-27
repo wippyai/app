@@ -7,3 +7,26 @@ html, body {
 #app {
   height: 100%;
 }
+
+.shell { min-width: 0; overflow: hidden; }
+.shell-main { display: flex; flex-direction: column; min-width: 0; }
+.shell-page { flex: 1; min-height: 0; overflow-y: auto; }
+.shell-sidebar nav { overscroll-behavior: contain; }
+.shell-drawer-content { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+.shell-mobile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 0.5rem 1rem;
+  border-block-end: 1px solid var(--p-content-border-color);
+  color: var(--p-text-color);
+  background: var(--p-content-background);
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  .shell-sidebar { width: min(20rem, calc(100vw - 3rem)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-sidebar { transition: none; }
+}

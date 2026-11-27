@@ -247,10 +247,10 @@ entries:
         value: non-persistent
       - name: history_mode
         value: browser
-      # Follow the OS theme by default. Set 'dark'/'light' to force a theme
-      # regardless of OS; the sidebar switch can still override at runtime.
+      # Ultraviolet starts dark. A saved choice or the sidebar switch can
+      # still select light or Auto without changing the facade configuration.
       - name: theme_mode
-        value: auto
+        value: dark
       # Theme persistence is OPT-IN: the facade defaults theme_persist to "none"
       # (no persistence). This app opts in with "cookie" so the Jet shell + Jet
       # login apply the saved theme server-side (no flash); "localStorage" is the
@@ -266,9 +266,9 @@ entries:
       # `file://` for its own load-time interpolation, so `file://` here would be
       # read+inlined relative to THIS yaml's dir instead of reaching content_fs.
       - name: custom_css
-        value: "fs://custom-css.facade.css"
+        value: "fs://theme/ultraviolet.css"
       - name: css_variables
-        value: "fs://css-variables.facade.json"
+        value: "fs://theme/ultraviolet.vars.json"
       - name: content_fs
         value: app:app_fs
       # Attention is active for the production-shaped tracer fixture, while

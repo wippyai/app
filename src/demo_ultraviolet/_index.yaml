@@ -1,0 +1,305 @@
+version: "1.0"
+namespace: demo.ultraviolet
+
+# Pure synthetic scenario. Never reads app:db or falls back to real usage.
+entries:
+  - name: seed
+    kind: library.lua
+    source: file://seed.lua
+  - name: dataset
+    kind: library.lua
+    source: file://dataset.lua
+    imports:
+      seed: demo.ultraviolet:seed
+  - name: point_views
+    kind: library.lua
+    source: file://points.lua
+    imports:
+      dataset: demo.ultraviolet:dataset
+  - &reader
+    name: read_story
+    kind: function.lua
+    source: file://points.lua
+    method: story
+    imports:
+      dataset: demo.ultraviolet:dataset
+    pool: { size: 2 }
+  - { <<: *reader, name: read_growth_story, method: growth_story }
+  - { <<: *reader, name: read_growth, method: growth }
+  - { <<: *reader, name: read_summary, method: summary }
+  - { <<: *reader, name: read_daily_context, method: daily_context }
+  - { <<: *reader, name: read_totals, method: totals }
+  - { <<: *reader, name: read_prior_totals, method: prior_totals }
+  - { <<: *reader, name: read_daily_calls, method: daily_calls }
+  - { <<: *reader, name: read_weekly_calls_by_model, method: weekly_calls_by_model }
+  - { <<: *reader, name: read_model_options, method: model_options }
+  - { <<: *reader, name: read_models, method: models }
+  - { <<: *reader, name: read_token_kinds, method: token_kinds }
+  - { <<: *reader, name: read_adoption, method: adoption }
+  - { <<: *reader, name: read_apps, method: apps }
+  - { <<: *reader, name: read_latency, method: latency }
+  - { <<: *reader, name: read_supporting, method: supporting }
+  - { <<: *reader, name: read_scope_notes, method: scope_notes }
+
+  - name: story
+    kind: registry.entry
+    meta: &point
+      type: wippy.dashboards.point
+      title: Demo Ultraviolet headline
+      description: Short synthetic 90-day growth headline, period, selected model and demo disclosure. Scope notes are in supporting. No customer data.
+      func: demo.ultraviolet:read_story
+      args_schema: &filter
+        type: object
+        additionalProperties: false
+        properties:
+          model:
+            enum: [null, "", claude-sonnet-4-5, gpt-4-1, gemini-2-5-flash, claude-haiku-4-5, deepseek-v3, gpt-4-1-mini]
+          start_date: { type: string, enum: ["2026-08-28"] }
+          end_date: { type: string, enum: ["2026-11-25"] }
+      output: { shape: record }
+      example: { args: {}, data: { text: "Usage grew 38% in 90 days. Demo data: illustrative figures, not customer data." } }
+  - name: summary
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo Ultraviolet summary
+      description: Model-scoped growth, calls, spend and tokens; All-model sessions, memberships, outcomes and latency. Fixed 90-day synthetic scenario, not customer data or provider pricing.
+      func: demo.ultraviolet:read_summary
+      output:
+        shape: record
+        fields:
+          - { name: growth_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: selected_calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: prior_calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: estimated_usd, type: number, role: measure, unit: USD, additive: true, nullable: false }
+          - { name: prior_estimated_usd, type: number, role: measure, unit: USD, additive: true, nullable: false }
+          - { name: cost_per_thousand, type: number, role: measure, unit: USD, additive: false, nullable: false }
+          - { name: prior_cost_per_thousand, type: number, role: measure, unit: USD, additive: false, nullable: false }
+          - { name: unit_cost_reduction_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: budget_usd, type: number, role: measure, unit: USD, additive: true, nullable: false }
+          - { name: budget_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: tokens, type: number, role: measure, unit: tokens, additive: true, nullable: false }
+          - { name: tokens_billions, type: number, role: measure, unit: B, additive: true, nullable: false }
+          - { name: cache_share_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: sessions, type: number, role: measure, unit: sessions, additive: true, nullable: false }
+          - { name: prior_sessions, type: number, role: measure, unit: sessions, additive: true, nullable: false }
+          - { name: weekly_active_users, type: number, role: measure, unit: people, additive: false, nullable: false }
+          - { name: active_users, type: number, role: measure, unit: people, additive: false, nullable: false }
+          - { name: licensed_seats, type: number, role: measure, unit: seats, additive: false, nullable: false }
+          - { name: adoption_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: successes, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: errors, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: rejections, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: success_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: rejected_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: p50_seconds, type: number, role: measure, unit: seconds, additive: false, nullable: false }
+          - { name: p95_seconds, type: number, role: measure, unit: seconds, additive: false, nullable: false }
+      example:
+        args: {}
+        data: { growth_percent: 38, selected_calls: 1240000, prior_calls: 898550, estimated_usd: 8940, prior_estimated_usd: 7440, cost_per_thousand: 7.21, prior_cost_per_thousand: 8.28, unit_cost_reduction_percent: 12.9, budget_usd: 12000, budget_percent: 74.5, tokens: 2480000000, tokens_billions: 2.48, cache_share_percent: 32.3, sessions: 84500, prior_sessions: 68000, weekly_active_users: 312, active_users: 384, licensed_seats: 480, adoption_percent: 80, successes: 1230080, errors: 6200, rejections: 3720, success_percent: 99.2, rejected_percent: 0.3, p50_seconds: 1.2, p95_seconds: 3.4 }
+  - name: daily_context
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo daily demand context
+      description: Observed active-day count for the selected model, illustrative rollout caveat and complete weekly coverage beside the daily chart.
+      func: demo.ultraviolet:read_daily_context
+      example: { args: {}, data: { text: "90 / 90 active days / All models. Support rollout, 15 Oct: illustrative timing, not evidence of a cause." } }
+  - name: growth_story
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo 90-day growth story
+      description: Formatted synthetic growth and reconciled prior and selected totals. Whole-percent rounding; fixed seed demo-ultraviolet-v1.
+      func: demo.ultraviolet:read_growth_story
+      example: { args: {}, data: { text: "+38%. Prior 898,550 calls. Selected 1,240,000 calls. Demo data." } }
+  - name: growth
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo call growth percent
+      description: Synthetic call growth rounded to a whole percent between equal 90-day periods. Seed demo-ultraviolet-v1.
+      func: demo.ultraviolet:read_growth
+      output:
+        shape: scalar
+        fields: &growth_fields
+          - { name: growth_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *growth_fields, rows: [[38]] }
+  - name: totals
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo selected 90-day totals
+      description: Synthetic calls, disjoint tokens and estimated USD for 28 Aug to 25 Nov 2026, optionally one model. Scenario cost, not provider pricing.
+      func: demo.ultraviolet:read_totals
+      output: &totals_output
+        shape: scalar
+        fields: &totals_fields
+          - { name: calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: tokens, type: number, role: measure, unit: tokens, additive: true, nullable: false }
+          - { name: estimated_usd, type: number, role: measure, unit: USD, additive: true, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *totals_fields, rows: [[1240000, 2480000000, 8940]] }
+  - name: prior_totals
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo prior 90-day totals
+      description: Synthetic calls, tokens and scenario USD for 30 May to 27 Aug 2026. Matched fixed-seed prior period, optionally one model.
+      func: demo.ultraviolet:read_prior_totals
+      output: *totals_output
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *totals_fields, rows: [[898550, 1800000000, 7440]] }
+  - name: daily_calls
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo daily calls
+      description: Exactly 90 consecutive synthetic daily call totals, 28 Aug to 25 Nov 2026. Optional model; fixed seed demo-ultraviolet-v1.
+      func: demo.ultraviolet:read_daily_calls
+      output:
+        shape: series
+        fields: &daily_fields
+          - { name: day, type: date, role: dimension, nullable: false }
+          - { name: calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *daily_fields, rows: [["2026-08-28", 11963]] }
+  - name: weekly_calls_by_model
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo weekly calls by model
+      description: Twelve complete Monday to Sunday weeks, 31 Aug to 22 Nov 2026. Six models in fixed order. Omits partial weeks; reconciles to that daily subset.
+      func: demo.ultraviolet:read_weekly_calls_by_model
+      output:
+        shape: series
+        fields: &weekly_fields
+          - { name: week, type: date, role: dimension, nullable: false }
+          - { name: model, type: string, role: dimension, nullable: false }
+          - { name: calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *weekly_fields, rows: [["2026-08-31", "Claude Sonnet 4.5", 29000]] }
+  - name: model_options
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo model choices
+      description: Six synthetic model IDs in stable palette order. The select tile supplies the one empty reset option. Seed demo-ultraviolet-v1.
+      func: demo.ultraviolet:read_model_options
+      args_schema: &no_args { type: object, additionalProperties: false, properties: {} }
+      output:
+        shape: options
+        fields: &options_fields
+          - { name: value, type: string, role: dimension, nullable: false }
+          - { name: label, type: string, role: dimension, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *options_fields, rows: [[claude-sonnet-4-5, "Claude Sonnet 4.5"]] }
+  - name: models
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo model detail
+      description: Exact synthetic model calls, tokens and estimated USD. Fixed model identity order, seed demo-ultraviolet-v1. Optional model selection.
+      func: demo.ultraviolet:read_models
+      output:
+        shape: table
+        fields: &model_fields
+          - { name: model, type: string, role: dimension, nullable: false }
+          - { name: calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: tokens, type: number, role: measure, unit: tokens, additive: true, nullable: false }
+          - { name: estimated_usd, type: number, role: measure, unit: USD, additive: true, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *model_fields, rows: [["Claude Sonnet 4.5", 400000, 1091200000, 4200]] }
+  - name: token_kinds
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo disjoint token kinds
+      description: Synthetic prompt, completion, cache read and cache write tokens. Thinking excluded. Optional model; model and kind totals reconcile.
+      func: demo.ultraviolet:read_token_kinds
+      output:
+        shape: category
+        fields: &token_fields
+          - { name: kind, type: string, role: dimension, nullable: false }
+          - { name: tokens, type: number, role: measure, unit: tokens, additive: true, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *token_fields, rows: [[Prompt, 1200000000], [Completion, 480000000], ["Cache read", 720000000], ["Cache write", 80000000]] }
+  - name: adoption
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo seat adoption / All models
+      description: "Synthetic selected-period seat partition: 384 active and 96 inactive, 480 total. All models; 80% adoption. Seed demo-ultraviolet-v1."
+      func: demo.ultraviolet:read_adoption
+      args_schema: *no_args
+      output:
+        shape: category
+        fields: &adoption_fields
+          - { name: status, type: string, role: dimension, nullable: false }
+          - { name: seats, type: number, role: measure, unit: seats, additive: true, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *adoption_fields, rows: [[Active, 384], [Inactive, 96]] }
+  - name: apps
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo app outcomes / All models
+      description: Five synthetic apps with exact calls, successes, errors and rejections; rounded success percent. All models, selected period. Seed demo-ultraviolet-v1.
+      func: demo.ultraviolet:read_apps
+      args_schema: *no_args
+      output:
+        shape: table
+        fields: &app_fields
+          - { name: app, type: string, role: dimension, nullable: false }
+          - { name: calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: success_percent, type: number, role: measure, unit: "%", additive: false, nullable: false }
+          - { name: successes, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: errors, type: number, role: measure, unit: calls, additive: true, nullable: false }
+          - { name: rejections, type: number, role: measure, unit: calls, additive: true, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *app_fields, rows: [["Research assistant", 390000, 99.3, 387450, 1380, 1170]] }
+  - name: latency
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo illustrative latency / All models
+      description: Nearest-rank p50 and p95 seconds from one synthetic successful-response histogram. All models, selected period. No daily-percentile averaging.
+      func: demo.ultraviolet:read_latency
+      args_schema: *no_args
+      output:
+        shape: scalar
+        fields: &latency_fields
+          - { name: p50_seconds, type: number, role: measure, unit: seconds, additive: false, nullable: false }
+          - { name: p95_seconds, type: number, role: measure, unit: seconds, additive: false, nullable: false }
+      example:
+        args: {}
+        data: { schema: wippy.dashboard_frame/v1, fields: *latency_fields, rows: [[1.2, 3.4]] }
+  - name: supporting
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo data notes
+      description: Synthetic seat adoption source, complete weekly coverage, illustrative rollout, model filter scope and fixture end date.
+      func: demo.ultraviolet:read_supporting
+      args_schema: *no_args
+      example: { args: {}, data: { text: "## About this demo data\n\nSeat adoption uses synthetic memberships: 384 active of 480 licensed seats (80%), All models." } }
+  - name: scope_notes
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo scope and source
+      description: Demo disclosure, fixture end, seed version, weekly subset, adoption caption, model-filter scope and illustrative rollout timing.
+      func: demo.ultraviolet:read_scope_notes
+      args_schema: *no_args
+      example: { args: {}, data: { text: "Demo fixture ends 25 Nov 2026. Weekly subset 31 Aug to 22 Nov. All-model seat adoption 80%." } }

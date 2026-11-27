@@ -1,4 +1,4 @@
-import type { NavItem } from '@example/app-nav'
+import type { NavItem, PageInfo } from '@example/app-nav'
 
 /**
  * The app's own sidebar items, top to bottom. Their `order` also places the
@@ -10,12 +10,8 @@ import type { NavItem } from '@example/app-nav'
  * only while the viewer's page list holds that page.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { key: 'home', label: 'Home', icon: 'tabler:home', order: 1, target: { kind: 'route', path: '/' } },
-  { key: 'users', label: 'Users', icon: 'tabler:users', order: 2, target: { kind: 'route', path: '/users' } },
-  { key: 'components', label: 'Components', icon: 'tabler:components', order: 3, target: { kind: 'route', path: '/components' } },
-  { key: 'nested-nav', label: 'Nested Nav', icon: 'tabler:route-2', order: 4, target: { kind: 'route', path: '/nested-nav' } },
-  { key: 'research', label: 'Web Research', icon: 'tabler:world-search', order: 5, target: { kind: 'route', path: '/research' } },
-  { key: 'keeper', label: 'Keeper', icon: 'tabler:shield-code', order: 6, target: { kind: 'host', path: '/c/keeper:main' } },
+  { key: 'home', label: 'Overview', icon: 'tabler:home', order: 1, target: { kind: 'route', path: '/' } },
+  { key: 'users', label: 'People', icon: 'tabler:users', order: 2, target: { kind: 'route', path: '/users' } },
 ]
 
 /**
@@ -25,3 +21,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
  * Pages of other groups, and ungrouped pages, stay out of this sidebar.
  */
 export const NAV_GROUPS: readonly string[] = ['Dashboards']
+
+/** Sales presentation only. Exclusion affects menu items, never page routing. */
+export function isSalesPage(page: PageInfo): boolean {
+  const identity = `${page.id} ${page.mountRoute ?? ''}`
+  if (/(?:^|[\s/:])(?:rc2_tour|visual_live|visual_artifact|fx_[\w-]*)(?=$|[\s/:])/i.test(identity))
+    return false
+  // Published test copies have a date/time suffix; retain the canonical page.
+  return !/(?:\d{4}[-_]\d{2}[-_]\d{2}|\d{8}[-_]\d{6}|\d{10,13})/.test(`${identity} ${page.title}`)
+}

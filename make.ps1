@@ -240,6 +240,7 @@ function Show-Help {
     Write-Host "  tile-helper        Materialize the wippy/dashboards tile helper into the demo tiles"
     Write-Host "                     (-DashboardsWapp <file> or -DashboardsDir <checkout>)"
     Write-Host "  test-pkg-<name>    Typecheck and unit-test a package (e.g. test-pkg-app-nav)"
+    Write-Host "  test-demo-ultraviolet Pure synthetic scenario and sales page checks (no app services)"
     Write-Host "  verify             build + lint + lint-lua"
     Write-Host "  test-attention     Run Attention acceptance in Chromium"
     Write-Host "  test-attention-touch Run Attention touch acceptance in Chromium"
@@ -289,6 +290,19 @@ try {
             $item = $pkgs | Where-Object { $_.name -eq $name }
             if (-not $item) { throw "Unknown package: $name. Run 'make help' for the list." }
             Invoke-PackageTest -Dir $item.dir
+            break
+        }
+        '^test-demo-ultraviolet$' {
+            $wippyBin = Resolve-WippyBinary
+            if (Test-Path -LiteralPath $wippyBin -PathType Leaf) { $wippyBin = (Resolve-Path -LiteralPath $wippyBin).Path }
+            node scripts/prepare-ultraviolet-tests.mjs
+            if ($LASTEXITCODE -ne 0) { throw "Ultraviolet test preparation failed (exit $LASTEXITCODE)" }
+            Push-Location "$PSScriptRoot/.local/tmp/tmp-ultraviolet-tests"
+            try {
+                & $wippyBin test
+                if ($LASTEXITCODE -ne 0) { throw "Ultraviolet demo tests failed (exit $LASTEXITCODE)" }
+            }
+            finally { Pop-Location }
             break
         }
         '^lint$' {

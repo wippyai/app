@@ -3,6 +3,11 @@
 -- Stages E1 and E2 add the tiles `run` and `users` to app_activity(): add the
 -- point, the tile and a slot in both layouts, and change the row 2 widths.
 local M = {}
+local ultraviolet = require("ultraviolet")
+
+function M.ultraviolet()
+    return ultraviolet.spec()
+end
 
 local function param(name)
     return { ["$param"] = name }

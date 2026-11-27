@@ -17,6 +17,14 @@ entries:
     meta:
       comment: Page specs of the mock actor (LLM usage, App activity, LLM calls)
     source: file://specs.lua
+    imports:
+      ultraviolet: demo.actor:ultraviolet
+
+  - name: ultraviolet
+    kind: library.lua
+    meta:
+      comment: Curated Ultraviolet Demo page using only synthetic demo.ultraviolet points
+    source: file://ultraviolet.lua
 
   - name: build_pages
     kind: function.lua

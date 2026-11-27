@@ -12,11 +12,17 @@
     <!-- Persist script: reconciles localStorage mode + exposes window.wippyThemePersist
          (in cookie mode the class above is already correct). -->
     <script src="/api/public/facade/theme-persist.js"></script>
+    <script>
+        // Match the demo's dark default before paint; a saved Auto still follows the OS.
+        if (window.wippyThemePersist) {
+            window.wippyThemePersist.apply(window.wippyThemePersist.read() || 'dark');
+        }
+    </script>
     <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.69/@wippy-fe/assets/theme-config.css">
     <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.69/@wippy-fe/assets/preflight.css">
     <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.69/@wippy-fe/assets/tailwind.css">
     <link rel="stylesheet" href="/api/public/facade/variables.css">
-    <link rel="stylesheet" href="/app/custom-css.facade.css">
+    <link rel="stylesheet" href="/app/theme/ultraviolet.css">
     <style>
         body { background: color-mix(in srgb, var(--p-content-background) 92%, var(--p-text-color) 8%); color: var(--p-text-color); display: flex; align-items: center; justify-content: center; min-height: 100vh; }
         .login-card { width: 100%; max-width: 380px; }

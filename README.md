@@ -138,6 +138,8 @@ To work on the module itself against this demo:
 2. In the gitignored `.wippy.workspace.yaml`, add `wippy/dashboards: <path of the clone>` under `profiles.workspace.workspace.replacements`, and start with `wippy run -c --config .wippy.yaml --config .wippy.workspace.yaml --profile workspace`. List `.wippy.yaml` first: any `--config` stops it from loading on its own, and it keeps the Session Forms fixtures off.
 3. `make tile-helper` then packs that clone (its `make pack`) instead of using the installed module. `DASHBOARDS_WAPP` (a `.wapp` file) and `DASHBOARDS_DIR` (a checkout) override the choice; with `make.bat`, pass `-DashboardsWapp <file>` or `-DashboardsDir <path>`.
 
+The curated synthetic sales page is documented in [Ultraviolet Demo](docs/ultraviolet-demo.md), including the isolated-instance publish request and `make.bat test-demo-ultraviolet` checks.
+
 ## Session Forms demo
 
 The Session Forms Demo page (`/session-forms-demo`) starts a chat with the Forms demo agent, which asks a delivery-preference question with a form. The agent uses the `wippy.session.forms:ask_user` trait from the `wippy/session` module and the same model as Ask Wippy.

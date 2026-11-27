@@ -133,6 +133,12 @@ lint-lua:
 	$(WIPPY) lint --level error --ns 'app,app.*,demo.seed' $(WIPPY_ARGS)
 	$(WIPPY) lint --level error --ns 'app,app.*,demo.seed' $(WIPPY_ARGS) --profile session-forms-fixtures
 
+.PHONY: test-demo-ultraviolet
+# Pure CLI scenario checks. No application services or database are loaded.
+test-demo-ultraviolet:
+	node scripts/prepare-ultraviolet-tests.mjs
+	cd .local/tmp/tmp-ultraviolet-tests && $(WIPPY) test
+
 clean-build: tile-helper
 	cd frontend/applications/main && rm -rf node_modules package-lock.json && npm install && npm run build -- --outDir ../../../static/app/main --emptyOutDir
 	cd frontend/applications/iframe-demo && rm -rf node_modules package-lock.json && npm install && npm run build -- --outDir ../../../static/app/iframe-demo --emptyOutDir

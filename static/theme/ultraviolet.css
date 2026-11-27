@@ -1,0 +1,402 @@
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
+
+/* Ultraviolet current. Facade-global customization, distributed to documents
+   and open component roots. Tokens alone cannot supply Card gradients, the
+   inset gradient edge, grain, elevation or the document/control font family.
+   All mode-dependent paint comes from ultraviolet.vars.json. */
+html,
+body,
+:host,
+[data-wippy-theme-root] {
+  /* Facade aliases survive component-local theme defaults. Keep the semantic
+     roles at the actual theme root, including the chart probes and overlays. */
+  --p-text-color: var(--uv-text);
+  --p-text-muted-color: var(--uv-muted);
+  --p-content-background: var(--uv-content);
+  --p-content-border-color: var(--uv-border);
+  --p-content-hover-background: var(--uv-hover);
+  --p-content-hover-color: var(--uv-text);
+  --p-primary-color: var(--uv-accent);
+  --p-highlight-background: var(--uv-highlight);
+  --p-highlight-color: var(--uv-highlight-text);
+  color-scheme: var(--uv-color-scheme);
+  color: var(--p-text-color);
+  font-family: var(--uv-font-ui);
+  font-kerning: normal;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+body {
+  font-size: 14px;
+  color: var(--p-text-color);
+  background: var(--uv-ground);
+}
+
+button,
+input,
+select,
+textarea,
+.p-component {
+  font-family: var(--uv-font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+h1, h2, h3, h4, h5, h6,
+.p-card-title,
+.dash-kpi__value {
+  font-family: var(--p-font-heading-family);
+  font-kerning: normal;
+  hyphens: none;
+}
+
+h1 {
+  font-size: var(--uv-heading-size, 2rem);
+  font-weight: 600;
+  line-height: var(--uv-heading-leading, 1.15);
+  margin-block: 0 1rem;
+  color: var(--uv-heading-color, var(--p-text-color));
+}
+
+/* Markdown has no facade selector sheet. Put its supported size multiplier on
+   the text tile and Markdown hosts; custom properties cross the shadow root. */
+.frame[data-tile-id="story"] { --uv-story-heading-scale: 4.666667; }
+.frame[data-tile-id="story"] dash-text,
+:host(dash-text),
+.dash-text__markdown {
+  --p-font-heading-scale: var(--uv-story-heading-scale, 1);
+}
+wippy-markdown,
+.dash-text__markdown {
+  --p-text-color: var(--uv-text);
+  --p-text-muted-color: var(--uv-muted);
+  --p-content-background: var(--uv-content);
+  --p-content-border-color: var(--uv-border);
+  --p-font-heading-family: var(--v-font-family-head);
+}
+@media (max-width: 1100px) {
+  .frame[data-tile-id="story"] { --uv-story-heading-scale: 3.833333; }
+}
+@media (max-width: 450px) {
+  .frame[data-tile-id="story"] { --uv-story-heading-scale: 3.75; }
+}
+
+.frame[data-tile-id="story"] {
+  --uv-disclosure-display: inline-flex;
+  --uv-disclosure-padding: 0.25rem 0.625rem;
+  --uv-disclosure-border: 1px solid var(--uv-control-border);
+  --uv-disclosure-radius: 999px;
+  --uv-disclosure-background: var(--p-highlight-background);
+  --uv-disclosure-color: var(--p-highlight-color);
+}
+
+p > strong:only-child {
+  display: var(--uv-disclosure-display, inline);
+  max-inline-size: 100%;
+  padding: var(--uv-disclosure-padding, 0);
+  border: var(--uv-disclosure-border, 0);
+  border-radius: var(--uv-disclosure-radius, 0);
+  background: var(--uv-disclosure-background, transparent);
+  color: var(--uv-disclosure-color, inherit);
+}
+
+/* The shell currently uses explicit light/dark surface utilities. Keep its
+   dimensions and navigation behavior, but give the ground its own role. */
+main.bg-surface-50,
+.board {
+  background: var(--uv-board-background) !important;
+}
+
+[aria-label="App sidebar"] {
+  color: var(--p-text-color);
+  background: var(--uv-sidebar-background) !important;
+  border-color: var(--p-content-border-color) !important;
+}
+
+aside[aria-label="App sidebar"] .text-surface-400,
+aside[aria-label="App sidebar"] .text-surface-500 {
+  color: var(--p-text-muted-color);
+}
+
+/* Calm support panels are the default. Only an explicit hero receives aurora,
+   grain and the luminous edge. Frame geometry remains owned by the board. */
+.p-card,
+.frame {
+  position: relative;
+  background-color: var(--p-content-background) !important;
+  background-image: var(--uv-card-opaque) !important;
+  border-radius: var(--p-content-border-radius) !important;
+  box-shadow: inset 0 0 0 1px var(--p-content-border-color) !important;
+  color: var(--p-text-color) !important;
+}
+
+.frame--emphasis-hero,
+.frame[data-emphasis="hero"] {
+  background-image: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-opaque) !important;
+  box-shadow: var(--uv-card-shadow) !important;
+}
+
+.frame--emphasis-quiet,
+.frame[data-emphasis="quiet"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* The mask draws a 1px edge inside the box rather than consuming content.
+   The inset shadow below remains a visible edge without mask support. */
+.frame--emphasis-hero::before,
+.frame[data-emphasis="hero"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--uv-card-edge);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+@supports not ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
+  .p-card::before,
+  .frame::before { display: none; }
+}
+
+/* Static, faint grain. It has no interaction or geometry and never animates. */
+.frame--emphasis-hero::after,
+.frame[data-emphasis="hero"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' opacity='.035' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+  pointer-events: none;
+}
+
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  .p-card,
+  .frame:where(:not(.frame--emphasis-quiet):not([data-emphasis="quiet"])) {
+    background-color: transparent !important;
+    background-image: var(--uv-card-glass) !important;
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+  .frame--emphasis-hero,
+  .frame[data-emphasis="hero"] {
+    background-image: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass) !important;
+  }
+}
+
+.p-card-subtitle,
+.frame__meta {
+  color: var(--p-text-muted-color) !important;
+}
+
+/* Board header contract. BOARD owns the markup and flow; this facade supplies
+   the approved masthead's type, disclosure and responsive control grouping. */
+.board__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px 28px;
+  padding: 28px 30px 25px;
+  color: var(--p-text-color);
+}
+.board__heading { flex: 1 1 24rem; min-inline-size: 0; }
+.board__eyebrow {
+  display: block;
+  margin-block: 0 8px;
+  font: 600 11px/1.45 var(--uv-font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--p-text-muted-color);
+}
+.board__title {
+  margin: 0;
+  font: 600 32px/1.15 var(--p-font-heading-family);
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  color: var(--p-text-color);
+}
+.board__subtitle {
+  margin-block: 9px 0;
+  font: 400 12px/1.45 var(--uv-font-ui);
+  color: var(--p-text-muted-color);
+}
+.board__header-meta { text-align: end; }
+.board__badge {
+  display: inline-flex;
+  max-inline-size: 100%;
+  padding: 6px 11px;
+  border: 1px solid var(--p-primary-color);
+  border-radius: 5px;
+  color: var(--p-text-color);
+  background: var(--p-content-background);
+  font: 600 12px/1.45 var(--uv-font-ui);
+}
+.board__badge-note {
+  display: block;
+  margin-block-start: 9px;
+  color: var(--p-text-muted-color);
+  font: 400 11px/1.45 var(--uv-font-ui);
+}
+.board__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.board__control { flex: 0 1 16rem; min-inline-size: 0; max-inline-size: 100%; }
+.board__control dash-select { display: block; }
+.board__controls .frame {
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+.dash-chart__title,
+.dash-echarts__title,
+.dash-table__caption { font: 600 15px/1.3 var(--uv-font-ui); }
+.dash-select__label,
+.dash-kpi__label { color: var(--p-text-muted-color); }
+.p-select-label,
+.p-select-dropdown,
+.p-select-overlay,
+.p-select-option { color: var(--p-text-color); }
+.p-select-overlay { background: var(--p-content-background); border-color: var(--p-content-border-color); }
+.p-select-option-selected {
+  background: var(--p-highlight-background);
+  color: var(--p-highlight-color);
+}
+.p-select-option-selected.p-focus {
+  background: var(--p-highlight-focus-background);
+  color: var(--p-highlight-focus-color);
+}
+.shell-sidebar { background: var(--uv-sidebar-background) !important; color: var(--p-text-color); }
+.shell-sidebar .text-surface-900 { color: var(--p-text-color); }
+.shell-sidebar :is(.text-surface-400, .text-surface-500) { color: var(--p-text-muted-color); }
+.shell-drawer-content { overscroll-behavior: contain; }
+@media (max-width: 768px) {
+  .board__header { padding-inline: 24px; }
+  .board__heading { flex-basis: 100%; }
+  .board__header-meta { text-align: start; }
+}
+@media (max-width: 450px) {
+  .board__header { padding: 20px 16px 22px; }
+  .board__title { font-size: 28px; }
+  .board__controls { inline-size: 100%; }
+  .board__control { flex: 1 1 100%; }
+}
+
+/* State covers must remain opaque; retained chart content cannot show through
+   loading/error text. This is an existing dashboard consumer, not a new token. */
+.frame__state {
+  background: var(--p-content-background);
+}
+
+/* Inputs need a stronger boundary than a decorative Card edge. Keep PrimeVue
+   anatomy, sizes, disabled states and severity variants. */
+.p-inputtext,
+.p-textarea,
+.p-select,
+.p-multiselect {
+  border-color: var(--uv-control-border);
+}
+
+/* PrimeVue's state selectors are more specific than the shared input rule.
+   Exclude disabled/invalid controls so their existing state paint still wins. */
+.p-select:not(.p-disabled):not(.p-invalid) {
+  background: var(--p-content-background);
+  border-color: var(--uv-control-border);
+}
+
+@media (hover: hover) {
+  .p-select:not(.p-disabled):not(.p-invalid):hover {
+    background: var(--p-content-hover-background);
+    border-color: var(--p-primary-color);
+  }
+}
+
+.p-select:not(.p-disabled):is(.p-focus, :focus-within) {
+  outline: var(--p-focus-ring-width) var(--p-focus-ring-style) var(--p-focus-ring-color);
+  outline-offset: var(--p-focus-ring-offset);
+}
+
+:where(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: var(--p-focus-ring-width) var(--p-focus-ring-style) var(--p-focus-ring-color);
+  outline-offset: var(--p-focus-ring-offset);
+}
+
+/* Opt-in classes for real disclosure/hero markup. CSS never generates factual
+   text. The host marker must be outside the scrolling navigation region. */
+.uv-demo-badge,
+[data-demo-data] {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--uv-control-border);
+  border-radius: 999px;
+  background: var(--p-highlight-background);
+  color: var(--p-highlight-color);
+  font: 600 0.875rem/1.4 var(--uv-font-ui);
+}
+
+.uv-growth {
+  font: 600 clamp(5.625rem, 8vw, 7rem)/1 var(--p-font-heading-family);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--p-primary-color);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .p-card,
+  .frame {
+    background-color: var(--p-content-background) !important;
+    background-image: var(--uv-card-opaque) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .frame--emphasis-hero,
+  .frame[data-emphasis="hero"] {
+    background-image: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-opaque) !important;
+  }
+  .frame--emphasis-quiet,
+  .frame[data-emphasis="quiet"] { background: transparent !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p-card,
+  .frame,
+  .uv-demo-badge,
+  [data-demo-data] { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .dash-text h1,
+  :host(.dash-text__markdown) h1 {
+    background: none;
+    color: CanvasText !important;
+    -webkit-text-fill-color: CanvasText;
+  }
+
+  :is(.p-card, .frame, .frame[data-emphasis], .frame.frame--emphasis-hero, .frame.frame--emphasis-quiet) {
+    background: Canvas !important;
+    color: CanvasText !important;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .p-card::before, .p-card::after,
+  .frame::before, .frame::after { display: none; }
+}

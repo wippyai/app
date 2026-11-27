@@ -4,12 +4,13 @@ import { useRouter, useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import Button from 'primevue/button'
 import Avatar from 'primevue/avatar'
+import Drawer from 'primevue/drawer'
 import { config, on } from '@wippy-fe/proxy'
 import { isUnder, mountPrefix, normalizePath, useAppNav, usePageList } from '@example/app-nav'
 import SidebarItem from '../components/sidebar-item.vue'
 import { useApi, useHost } from '../composables/useWippy'
 import { NOTE_NAVIGATION, PAGE_LIST } from '../constants'
-import { NAV_GROUPS, NAV_ITEMS } from '../nav'
+import { NAV_GROUPS, NAV_ITEMS, isSalesPage } from '../nav'
 
 const router = useRouter()
 const route = useRoute()
@@ -18,10 +19,45 @@ const host = useHost()
 const unsubscribes: Array<() => void> = []
 
 const collapsed = ref(false)
+const mobile = ref(false)
+const drawerOpen = ref(false)
+const shellRoot = ref<HTMLElement | null>(null)
+let shellObserver: ResizeObserver | null = null
+const sidebarCollapsed = computed(() => !mobile.value && collapsed.value)
+const sidebarProps = computed(() => mobile.value ? {
+  visible: drawerOpen.value,
+  header: 'Navigation',
+  position: 'left' as const,
+  blockScroll: true,
+  closeOnEscape: true,
+  pt: { content: { class: 'shell-drawer-content' } },
+} : {})
+
+function closeDrawer() {
+  drawerOpen.value = false
+}
+
+function returnMenuFocus() {
+  if (mobile.value)
+    shellRoot.value?.querySelector<HTMLButtonElement>('#app-navigation-menu')?.focus()
+}
+
+function syncScreen(width: number) {
+  const narrow = width < 768
+  if (mobile.value !== narrow) {
+    mobile.value = narrow
+    closeDrawer()
+  }
+}
+
+watch(() => route.fullPath, closeDrawer)
 const logoUrl = '/app/wippy-logo.svg'
 
 function toggleSidebar() {
-  collapsed.value = !collapsed.value
+  if (mobile.value)
+    closeDrawer()
+  else
+    collapsed.value = !collapsed.value
 }
 
 // ── Color theme switch (auto / light / dark) ──
@@ -161,15 +197,23 @@ const { tree: navTree, activeKey, open: openItem } = useAppNav({
   items: NAV_ITEMS,
   pageList,
   groups: NAV_GROUPS,
-  exclude: ownPageId ? [ownPageId] : [],
+  // A getter keeps the supported exclusion list live as registry pages change.
+  // The full pageList remains available to the catch-all route resolver.
+  get exclude() {
+    return pageList.pages.value
+      .filter(page => page.id === ownPageId || !isSalesPage(page))
+      .map(page => page.id)
+  },
   isTaken: path => router.resolve(path).name !== 'hosted-page',
   currentPath: computed(() => route.path),
   navigate: {
     route: (path) => {
+      closeDrawer()
       noteNavigation()
       router.push(path)
     },
     host: (path) => {
+      closeDrawer()
       noteNavigation()
       host.navigate(path)
     },
@@ -224,6 +268,11 @@ function logout() {
 }
 
 onMounted(() => {
+  if (shellRoot.value) {
+    syncScreen(shellRoot.value.getBoundingClientRect().width)
+    shellObserver = new ResizeObserver(([entry]) => syncScreen(entry.contentRect.width))
+    shellObserver.observe(shellRoot.value)
+  }
   fetchMe()
   fetchWippyAgent()
   themeMode.value = host.getThemeMode()
@@ -243,6 +292,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  shellObserver?.disconnect()
   unsubscribes.splice(0).forEach(unsubscribe => unsubscribe())
   stopRouteCount()
   // Drop any navigation still waiting for the list, and end its wait.
@@ -253,25 +303,45 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="h-full flex">
-    <aside
+  <div
+    ref="shellRoot"
+    class="shell h-full flex"
+  >
+    <component
+      :is="mobile ? Drawer : 'aside'"
+      id="app-navigation"
+      v-bind="sidebarProps"
       aria-label="App sidebar"
-      :class="[collapsed ? 'w-14' : 'w-56', 'shrink-0 h-full border-r border-surface-200 dark:border-surface-700 bg-surface-100 dark:bg-surface-800 flex flex-col transition-all duration-200']"
+      :class="[sidebarCollapsed ? 'w-14' : 'w-56', 'shell-sidebar shrink-0 h-full border-r border-surface-200 dark:border-surface-700 bg-surface-100 dark:bg-surface-800 flex flex-col']"
+      @update:visible="drawerOpen = $event"
+      @after-hide="returnMenuFocus"
     >
       <div
         class="py-4 flex items-center"
-        :class="collapsed ? 'px-2 justify-center' : 'px-4 gap-2.5'"
+        :class="sidebarCollapsed ? 'px-2 justify-center' : 'px-4 gap-2.5'"
       >
         <img
+          v-if="!sidebarCollapsed"
           :src="logoUrl"
           alt="Wippy"
-          class="w-8 h-8 rounded-lg shrink-0 cursor-pointer"
-          @click="toggleSidebar"
+          class="w-8 h-8 rounded-lg shrink-0"
         >
         <span
-          v-if="!collapsed"
+          v-if="!sidebarCollapsed"
           class="text-sm font-bold text-surface-900 dark:text-surface-0 tracking-tight"
-        >Wippy App</span>
+        >Wippy AI</span>
+        <Button
+          v-if="!mobile"
+          text
+          rounded
+          :aria-label="collapsed ? 'Expand navigation' : 'Collapse navigation'"
+          @click="toggleSidebar"
+        >
+          <Icon
+            :icon="collapsed ? 'tabler:layout-sidebar-right-collapse' : 'tabler:layout-sidebar-left-collapse'"
+            aria-hidden="true"
+          />
+        </Button>
       </div>
 
       <nav
@@ -286,18 +356,18 @@ onUnmounted(() => {
             v-if="node.type === 'item'"
             :item="node.item"
             :active="activeKey === node.item.key"
-            :collapsed="collapsed"
+            :collapsed="sidebarCollapsed"
             @open="openItem"
           />
           <div
             v-else
             role="group"
-            :aria-labelledby="collapsed ? undefined : `nav-group-${index}`"
-            :aria-label="collapsed ? node.group.label : undefined"
+            :aria-labelledby="sidebarCollapsed ? undefined : `nav-group-${index}`"
+            :aria-label="sidebarCollapsed ? node.group.label : undefined"
             class="pt-3 space-y-0.5"
           >
             <div
-              v-if="!collapsed"
+              v-if="!sidebarCollapsed"
               :id="`nav-group-${index}`"
               class="px-3 pb-1 text-[11px] font-medium uppercase tracking-wide text-surface-400"
             >
@@ -313,7 +383,7 @@ onUnmounted(() => {
               :key="item.key"
               :item="item"
               :active="activeKey === item.key"
-              :collapsed="collapsed"
+              :collapsed="sidebarCollapsed"
               @open="openItem"
             />
           </div>
@@ -323,7 +393,7 @@ onUnmounted(() => {
       <!-- Color theme switch: segmented (expanded) / single cycling icon (collapsed) -->
       <div class="px-2 pt-2 pb-1">
         <div
-          v-if="!collapsed"
+          v-if="!sidebarCollapsed"
           class="flex items-center gap-0.5 rounded-lg bg-surface-200 dark:bg-surface-900 p-0.5"
           role="group"
           aria-label="Color theme"
@@ -370,8 +440,8 @@ onUnmounted(() => {
       >
         <button
           class="w-full flex items-center rounded-lg text-sm font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-          :class="collapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-3 py-2'"
-          :title="collapsed ? 'Ask Wippy' : undefined"
+          :class="sidebarCollapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-3 py-2'"
+          :title="sidebarCollapsed ? 'Ask Wippy' : undefined"
           @click="openWippy"
         >
           <Icon
@@ -379,27 +449,26 @@ onUnmounted(() => {
             class="w-[18px] h-[18px] shrink-0"
             aria-hidden="true"
           />
-          <span v-if="!collapsed">Ask Wippy</span>
+          <span v-if="!sidebarCollapsed">Ask Wippy</span>
         </button>
       </div>
 
       <div
         class="border-t border-surface-200 dark:border-surface-700"
-        :class="collapsed ? 'px-2 py-3' : 'px-3 py-3'"
+        :class="sidebarCollapsed ? 'px-2 py-3' : 'px-3 py-3'"
       >
         <div
           v-if="currentUser"
           class="flex items-center"
-          :class="collapsed ? 'justify-center' : 'gap-2.5'"
+          :class="sidebarCollapsed ? 'justify-center' : 'gap-2.5'"
         >
           <Avatar
             :label="userInitials(currentUser)"
             shape="circle"
-            class="bg-primary/10 text-primary text-xs font-semibold shrink-0 cursor-pointer"
-            :title="collapsed ? (currentUser.full_name || currentUser.email) : undefined"
-            @click="toggleSidebar"
+            class="bg-primary/10 text-primary text-xs font-semibold shrink-0"
+            :title="sidebarCollapsed ? (currentUser.full_name || currentUser.email) : undefined"
           />
-          <template v-if="!collapsed">
+          <template v-if="!sidebarCollapsed">
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-surface-900 dark:text-surface-0 truncate">
                 {{ currentUser.full_name || currentUser.email }}
@@ -431,20 +500,42 @@ onUnmounted(() => {
         <div
           v-else
           class="flex items-center gap-2 text-[11px] text-surface-400"
-          :class="collapsed ? 'justify-center' : ''"
+          :class="sidebarCollapsed ? 'justify-center' : ''"
         >
           <Icon
             icon="tabler:circle-filled"
             class="w-2 h-2 text-primary"
             aria-hidden="true"
           />
-          <span v-if="!collapsed">Connected</span>
+          <span v-if="!sidebarCollapsed">Connected</span>
         </div>
       </div>
-    </aside>
+    </component>
 
-    <main class="flex-1 h-full overflow-y-auto bg-surface-50 dark:bg-surface-850">
-      <router-view />
+    <main class="shell-main flex-1 h-full bg-surface-50 dark:bg-surface-850">
+      <header
+        v-if="mobile"
+        class="shell-mobile-bar"
+      >
+        <Button
+          id="app-navigation-menu"
+          text
+          aria-label="Open navigation"
+          aria-controls="app-navigation"
+          :aria-expanded="drawerOpen"
+          @click="drawerOpen = true"
+        >
+          <Icon
+            icon="tabler:menu-2"
+            aria-hidden="true"
+          />
+          <span>Menu</span>
+        </Button>
+        <span>Wippy AI</span>
+      </header>
+      <div class="shell-page">
+        <router-view />
+      </div>
     </main>
   </div>
 </template>

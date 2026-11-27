@@ -11,6 +11,12 @@
          No-op when the facade's theme_persist is "none". Loaded first so the
          w-theme-* class is set before the CDN stylesheets below apply tokens. -->
     <script src="/api/public/facade/theme-persist.js"></script>
+    <script>
+        // Match the demo's dark default before paint; a saved Auto still follows the OS.
+        if (window.wippyThemePersist) {
+            window.wippyThemePersist.apply(window.wippyThemePersist.read() || 'dark');
+        }
+    </script>
     <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.69/@wippy-fe/assets/theme-config.css">
     <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.69/@wippy-fe/assets/preflight.css">
     <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.69/@wippy-fe/assets/iframe.css">
@@ -20,19 +26,12 @@
          + the same global custom CSS the host applies (served from content_fs).
          Keeps login.html in sync with the app theme without the Wippy host. -->
     <link rel="stylesheet" href="/api/public/facade/variables.css">
-    <link rel="stylesheet" href="/app/custom-css.facade.css">
-    <!-- Honor the app's forced theme (facade `theme_mode`) on this standalone
-         pre-auth page. The 4 static CDN links above are version-pinned and flip
-         with the OS only — keep their version in lockstep with `fe_facade_url` on
-         release (they live in app static/, outside the facade's version bump).
-         Below we (1) stamp the w-theme-* class from the facade config and (2)
-         re-load theme-config.css + tailwind.css from facade_url so the host's
-         forcing-aware copies win the cascade (in prod the same URL = cache hit;
-         locally = the dev build). Caveats: themeMode is only known after the async
-         config fetch, so a forced theme causes a brief OS->forced flip on first
-         paint; if facade_url is empty the class is still stamped but forcing only
-         applies once the static theme-config itself carries the .w-theme-* rules;
-         if the config endpoint is unreachable we fall back to the OS theme. -->
+    <link rel="stylesheet" href="/app/theme/ultraviolet.css">
+    <!-- Reconcile the facade default and load its forcing-aware host styles.
+         Keep the version-pinned CDN links aligned with fe_facade_url on release.
+         The synchronous script above supplies the demo's initial dark default;
+         persisted Light or Auto takes precedence. Host defaults must stay before
+         the facade variable and custom CSS layers in the cascade. -->
     <script>
         (async function () {
             try {
@@ -46,7 +45,8 @@
                     document.documentElement.style.colorScheme = mode;
                 }
                 if (cfg.facade_url) {
-                    // Appended last → win the cascade over the static CDN links.
+                    // Load defaults before facade variables and custom CSS, so
+                    // reloading the host assets cannot erase the app theme.
                     // theme-config.css carries the .w-theme-* token rules; tailwind.css
                     // carries the forcing-aware PrimeVue component styles (e.g. .p-card).
                     // In prod facade_url === the static CDN base, so these resolve to the
@@ -56,10 +56,10 @@
                         var link = document.createElement('link');
                         link.rel = 'stylesheet';
                         link.href = cfg.facade_url + '/@wippy-fe/assets/' + file;
-                        document.head.appendChild(link);
+                        document.head.insertBefore(link, document.querySelector('link[href="/api/public/facade/variables.css"]'));
                     });
                 }
-            } catch (e) { /* pre-auth config unavailable — fall back to OS theme */ }
+            } catch (e) { /* Keep the early theme and version-pinned styles. */ }
         })();
     </script>
     <style>

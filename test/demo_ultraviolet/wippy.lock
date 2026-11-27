@@ -1,0 +1,4 @@
+directories:
+  modules: .wippy
+  src: ./src
+modules: []
