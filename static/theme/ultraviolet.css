@@ -187,7 +187,6 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   max-inline-size: 100%;
 }
 .board__header .board__toolbar { grid-area: 1 / 3; padding: 0; }
-.board__header .selections { grid-column: 1 / -1; min-inline-size: 0; }
 .board__controls dash-select { display: block; }
 .board__controls .frame {
   background: transparent !important;
@@ -207,6 +206,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-kpi--hero .dash-kpi__value--none,
 .dash-kpi.dash-kpi--support .dash-kpi__value--none { font-size: 20px; }
 .dash-kpi--hero .dash-kpi__caption { font-size: 24px; line-height: 1.4; }
+.dash-kpi--hero { gap: 9px; }
 .dash-kpi--hero .dash-kpi__details dd { font-size: 30px; line-height: 1.2; }
 .dash-chart__title,
 .dash-echarts__title,
@@ -264,19 +264,18 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-kpi--hero,
 .dash-chart,
 .dash-stats { padding-inline: 0; }
+@container tile (min-width: 1200px) {
+  .dash-stats { padding-block-start: 14px; }
+}
 /* Expand each surface without changing the frame's accounted content size. */
 .board[data-page-url$="/demo_ultraviolet"] .frame:not(.frame--inline) { margin: calc(var(--dash-frame-margin) - 4px); }
 /* Keep margin plus padding unchanged for both versioned and legacy frames. */
 .board[data-page-url$="/demo_ultraviolet"] .frame:not(.frame--inline) .frame__body { padding: calc(var(--dash-frame-padding) + 4px); }
-@container board (max-width: 699px) {
-  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily"] { --uv-daily-caption-slot: 124px; }
-}
-/* A shared daily surface includes the caption without changing either frame.
-   The extension equals the caption slot in the page spec. */
+/* The plot and its context now share one tile and one surface. */
 .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily"]::before {
   content: "";
   position: absolute;
-  inset: 8px 8px calc(8px - var(--uv-daily-caption-slot, 110px));
+  inset: 8px;
   border-radius: var(--p-content-border-radius);
   background: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass);
   box-shadow: var(--uv-card-shadow);
@@ -291,14 +290,17 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   backdrop-filter: none !important;
 }
 .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"]::before { display: none; }
-.board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily_context"] { z-index: 1; }
+@container board (min-width: 1000px) {
+  /* Reuse the quiet rail's frame spacing for the adjacent source note. */
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="supporting"] .frame { translate: 0 -76px; }
+}
 /* Narrow time plots scroll inside the module's own chart viewport, which adds
    the scrollbar and its cue only when the plot does not fit. Colour that bar. */
 .dash-chart__viewport--scrolls {
   scrollbar-color: var(--uv-accent) var(--uv-content);
 }
 @container board (max-width: 959px) {
-  .board[data-page-url$="/demo_ultraviolet"] .board__header { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding-block: 16px; }
+  .board[data-page-url$="/demo_ultraviolet"] .board__header { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding-block: 16px 14px; }
   .board[data-page-url$="/demo_ultraviolet"] .board__heading { grid-area: 1 / 1 / 2 / -1; }
   .board[data-page-url$="/demo_ultraviolet"] .board__controls { grid-area: 2 / 1; }
   .board[data-page-url$="/demo_ultraviolet"] .board__header .board__toolbar { grid-area: 2 / 2; }

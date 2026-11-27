@@ -33,12 +33,10 @@ function M.spec()
                 { field = "prior_calls", label = "Prior / 30 May to 27 Aug" },
                 { field = "selected_calls", label = "Selected / 28 Aug to 25 Nov" },
             }),
-        daily = { type = "chart.echarts", data = { main = "daily_calls" },
+        daily = { type = "chart.echarts", data = { main = "daily_calls", context = "daily_context" },
             fields = { x = "day", y = { "calls" } },
             options = { kind = "area", glow = true, missing = "zero", label = "Calls per day",
                 annotations = { { x = "2026-10-15", label = "Support rollout" } } } },
-        daily_context = { type = "text", data = { main = "daily_context" }, emphasis = "quiet",
-            options = { size = "note" } },
         weekly = { type = "chart.echarts", data = { main = "weekly_calls_by_model" },
             fields = { x = "week_start", y = { "calls" }, series = "model" },
             options = { kind = "stacked_area", missing = "observed", grain = "week",
@@ -77,43 +75,41 @@ function M.spec()
     tiles.tokens.options.size, tiles.tokens.options.unit = "values", " tokens"
     -- The narrative spans the full desktop analysis. Header controls are outside the trees.
     local analysis = column({
-        slot("daily", "388px"), slot("daily_context", "110px"),
+        slot("daily", "388px"),
         row("388px", { slot("weekly", "1fr"), slot("adoption", "284px") }),
         row("428px", { column({ slot("spend", "376px") }, "1fr"),
-            column({ slot("sessions", "308px") }, "1fr"),
+            column({ slot("sessions", "268px") }, "1fr"),
             slot("tokens", "1fr") }),
     }, "1fr")
     -- Both support columns end at 736 px, with every tile at its claimed size.
     local support_pair = row("736px", {
-        column({ slot("tokens", "428px"), slot("sessions", "308px") }, "1fr"),
+        column({ slot("tokens", "428px"), slot("sessions", "268px") }, "1fr"),
         column({ slot("spend", "348px"), slot("adoption", "388px") }, "1fr"),
     })
-    local laptop_analysis = column({ analysis.children[1], analysis.children[2], slot("weekly", "388px"),
+    local laptop_analysis = column({ analysis.children[1], slot("weekly", "388px"),
         support_pair }, "1fr")
     local function desktop(body, height)
-        return column({ row(height, { column({ slot("growth", "428px"),
+        return column({ row(height, { column({ slot("growth", "424px"),
             slot("supporting", "340px") }, "292px"), body }), slot("stats", "164px") })
     end
-    -- A 1044 px laptop board cannot fit the rail plus a 500 px weekly plot and
-    -- adoption. Put the narrative above the analysis instead of stacking it all.
-    local compact_laptop = column({
-        row("356px", { slot("growth", "1fr"), slot("supporting", "1fr") }),
-        analysis.children[1], analysis.children[2], analysis.children[3],
-        analysis.children[4], slot("stats", "164px"),
-    })
-    local tablet = column({ row("428px", { slot("growth", "1fr"), slot("supporting", "1fr") }),
-        analysis.children[1], analysis.children[2], slot("weekly", "388px"), support_pair,
+    -- At 1000 px the rail and two 354 px support slots still satisfy every
+    -- claim. Weekly spans the analysis instead of sharing a row with adoption.
+    local tablet = column({ row("348px", { column({ slot("growth", "348px") }, "1fr"), column({ slot("supporting", "292px") }, "1fr") }),
+        analysis.children[1], slot("weekly", "388px"), support_pair,
         slot("stats", "220px") })
-    local phone = column({ slot("growth", "428px"), analysis.children[1], slot("daily_context", "124px"),
+    local phone = column({ slot("growth", "428px"), analysis.children[1],
         slot("weekly", "388px"), slot("adoption", "388px"),
-        slot("spend", "348px"), slot("sessions", "308px"),
+        slot("spend", "348px"), slot("sessions", "268px"),
         slot("tokens", "428px"),
         slot("stats", "362px"), slot("supporting", "280px") })
     -- The board's effective minimum is 364 px. Retain the taller allocation
     -- below it for callers that inspect smaller explicit layouts.
-    local compact_phone = column({ slot("growth", "348px"), analysis.children[1], slot("daily_context", "124px"),
-        phone.children[4], phone.children[5], phone.children[6], phone.children[7],
-        phone.children[8], phone.children[9], phone.children[10] })
+    local compact_phone = column({ slot("growth", "348px"), analysis.children[1],
+        phone.children[3], phone.children[4], phone.children[5], phone.children[6],
+        phone.children[7], phone.children[8], phone.children[9] })
+    local wide_analysis = column({ analysis.children[1], analysis.children[2],
+        row("428px", { column({ slot("spend", "348px") }, "1fr"),
+            column({ slot("sessions", "268px") }, "1fr"), slot("tokens", "1fr") }) }, "1fr")
     return {
         spec = "wippy.dashboard_page/v1", publish = true,
         id = "demo_ultraviolet", title = "Usage growth in 90 days", route = "/dash/ultraviolet",
@@ -125,14 +121,15 @@ function M.spec()
         params = { model = { type = "select", label = "Model", options = { data = "model_options" } } },
         data = data, tiles = tiles,
         layout = {
-            breakpoints = { sm = 364, md = 700, laptop = 1000, lg = 1120, xl = 1144 },
+            breakpoints = { sm = 364, md = 700, laptop = 1000, lg = 1120, xl = 1144, xxl = 1600 },
             layouts = {
                 default = phone,
                 sm = compact_phone,
                 md = tablet,
-                laptop = compact_laptop,
-                lg = desktop(laptop_analysis, "1622px"),
-                xl = desktop(analysis, "1314px"),
+                laptop = desktop(laptop_analysis, "1512px"),
+                lg = desktop(laptop_analysis, "1512px"),
+                xl = desktop(analysis, "1204px"),
+                xxl = desktop(wide_analysis, "1204px"),
             },
         },
     }

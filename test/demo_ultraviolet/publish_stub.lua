@@ -161,8 +161,9 @@ local function validate(body)
         need(tile.emphasis == nil or tile.emphasis == "hero" or tile.emphasis == "default" or tile.emphasis == "quiet", "invalid emphasis")
         local input = object(tile.data or {}, "tile data")
         for key, point in pairs(input) do
-            need(key == "main", "unknown tile input")
+            need(key == "main" or (key == "context" and tile.type == "chart.echarts"), "unknown tile input")
             need(type(point) == "string" and data[point] ~= nil, "undeclared tile point", "undeclared_point")
+            if key == "context" then need(outputs[point].shape == "record", "context needs a text record", "format_mismatch") end
         end
         local main = input.main
         if tile.param ~= nil then
