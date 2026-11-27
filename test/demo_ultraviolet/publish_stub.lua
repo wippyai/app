@@ -47,6 +47,7 @@ end
 
 local shapes = { text = { record = true }, kpi = { scalar = true, record = true }, stats = { record = true },
     chart = { series = true, category = true }, table = { table = true, category = true, series = true },
+    ["chart.echarts"] = { series = true, category = true, scalar = true },
     ["control.select"] = { options = true } }
 local slots = { text = { text = {} }, stats = {},
     kpi = { value = { role = "measure", number = true, decimal = true },
@@ -54,6 +55,13 @@ local slots = { text = { text = {} }, stats = {},
     chart = { x = { role = "dimension", date = true, time = true, number = true, string = true },
         y = { role = "measure", number = true, decimal = true, multiple = true },
         series = { role = "dimension", string = true, optional = true } },
+    ["chart.echarts"] = {
+        x = { role = "dimension", date = true, time = true, number = true, string = true, optional = true },
+        y = { role = "measure", number = true, decimal = true, multiple = true, optional = true },
+        series = { role = "dimension", string = true, optional = true },
+        value = { role = "measure", number = true, decimal = true, optional = true },
+        total = { role = "measure", number = true, decimal = true, optional = true },
+    },
     table = { columns = { multiple = true, optional = true } },
     ["control.select"] = { value = { role = "dimension" }, label = { role = "dimension", string = true, optional = true } } }
 
@@ -233,6 +241,21 @@ local function validate(body)
             local kinds = { bar = true, line = true, pie = true, doughnut = true, polarArea = true, radar = true }
             need(kinds[options.kind], "invalid chart kind")
         end
+        if tile.type == "chart.echarts" then
+            local kinds = { line = true, area = true, bar = true, stacked_bar = true,
+                doughnut = true, stacked_area = true, ring = true }
+            need(options.kind == nil or kinds[options.kind], "invalid ECharts kind")
+            need(options.glow == nil or type(options.glow) == "boolean", "invalid ECharts glow")
+            need(options.missing == nil or options.missing == "gap" or options.missing == "zero", "invalid missing policy")
+            for _, key in ipairs({ "caption", "value_label", "total_label" }) do
+                need(options[key] == nil or type(options[key]) == "string", "invalid ECharts " .. key)
+            end
+            if options.kind == "ring" then
+                need(fields.value ~= nil and fields.total ~= nil, "ring needs value and total", "format_mismatch")
+            else
+                need(fields.x ~= nil and fields.y ~= nil, "Cartesian chart needs x and y", "format_mismatch")
+            end
+        end
         for state, value in pairs(object(tile.state_display or {}, "state_display")) do
             need(state == "refreshing" or state == "computing" or state == "error", "unknown display state")
             need(value == "keep" or value == "replace", "invalid state display")
@@ -244,7 +267,8 @@ local function validate(body)
         need(array(tile.params or {}), "tile params must be a list")
         need(next(object(tile.actions or {}, "tile actions")) == nil, "built-in tile has no actions")
         for event, handler in pairs(object(tile.on or {}, "tile events")) do
-            need((tile.type == "chart" and event == "select") or (tile.type == "control.select" and event == "change"), "unknown tile event")
+            need(((tile.type == "chart" or tile.type == "chart.echarts") and event == "select")
+                or (tile.type == "control.select" and event == "change"), "unknown tile event")
             object(handler, "event handler")
             for param in pairs(object(handler.set, "event set")) do need(params[param], "event sets undeclared parameter") end
         end

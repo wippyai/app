@@ -1,94 +1,72 @@
-# Ultraviolet Demo
+# Ultraviolet demo
 
-The RC2.5 page spec is in `src/demo_actor/ultraviolet.lua` on branch `rc2-5-demo`. It uses only synthetic `demo.ultraviolet:*` points. `src/demo_ultraviolet/` contains the fixed seed, pure generator, readers and registry declarations. No reader uses application data, a clock, SQL, network access or writes. Invalid filters fail closed.
+The RC2.5 page on branch `rc2-5-demo` uses eight synthetic point bindings and eleven tiles. The spec is `src/demo_actor/ultraviolet.lua`. The fixed fixture, readers and declarations are in `src/demo_ultraviolet/`. Readers do not use application data, SQL, a clock, network access or writes. Invalid model and date arguments fail closed.
 
-The page uses the shared rebuild interface from `C:/Projects/wippy-dashboards/.local/rc2-design/plans/2026-11-27-[in-progress]-rc2.5-rebuild-interface.md`. The BOARD and KPI module changes must be integrated and built before publication. The page test adapter checks this interface; it does not replace a running-engine publication or browser check.
+The page requires the integrated BOARD, KPI and ECharts module changes in the shared RC2.5 rebuild interface. CLI tests validate data and the test publication adapter. Live publication, rendered sizes and theme propagation require the lead checks below.
 
-## Composition and scope
+## Composition and renderer contract
 
-The visible page title is "Usage growth in 90 days". This remains accurate when the selected model has a different growth rate. The header has the eyebrow "AI usage intelligence", the fixed period and workspace scope, a "Demo data" badge, its disclosure, and the inline Model select. The board's active-selection chips show the chosen model. The select never appears in a grid layout. The subtitle does not interpolate `{model}`, because the current BOARD implementation substitutes the raw ID and leaves the empty reset value blank.
+The header shows the fixed period, workspace scope, Demo data disclosure and Model control. Model has no empty-string default, so initial and cleared states use the same null reset contract. The renderer supplies one reset option; the options point supplies six nonempty model IDs.
 
-The hero KPI shows signed growth with a percent suffix, an eyebrow, a caption and both exact call totals with their dates. Its details preserve the equal-window comparison. Desktop uses a 3:9 narrative and analysis split, with the narrative spanning the analysis. Below the daily chart are active-day and rollout context, weekly calls with adoption, spend, unit cost, sessions, and token kinds. The eight-reading stats strip follows the analysis. "About this demo data" is last, with quiet emphasis. All tile footers use `quiet`.
+At a board width of 1140 px or more, the quiet growth rail and analysis use a 4:8 split. Analysis stacks below that width, with separate layouts above and below 700 px. The daily plot is the only tile with aurora, grain and luminous edges. Context, summary and methodology use smaller regions. The separate adoption-rate KPI is removed.
 
-The layout uses the board width, rather than the outer browser width. At 1140 px and above it uses the split layout. At 700 to 1139 px it puts the narrative above stacked analysis. Below 700 px every analysis panel stacks. The trees cover the requested 1440, 768 and 390 px widths, plus both breakpoint boundaries and the 334 px harness case. The 1140 px threshold leaves the hero at least its 240 px content minimum plus the new 44 px frame. Hero slots exceed the 360 px content minimum plus the 68 px frame. No table or page-level minimum forces a wider canvas. The host sidebar, heading sizes, theme propagation and card effects belong to the THEME and module lanes. Rendered parity at those viewports still needs browser verification after integration.
-
-Model selection changes growth, both period call totals, daily and weekly calls, spend, unit cost, token mix and cache share. Sessions, people, memberships, outcomes and latency remain workspace totals, with visible "All models" labels. `model_options` returns exactly six nonempty model IDs in stable palette order. The select component supplies the one empty reset choice, currently labelled "All". Resetting it returns every scoped reading to All models.
-
-The shared interface places KPI `details` at the tile's top level. The current KPI renderer reads `options.details`. The page helper supplies the same list in both locations so the baseline pair works during integration. The module compiler can later normalize the top-level form. Units include their required spacing because the renderer appends suffixes literally.
-
-## Reconciled readings
-
-The selected period is 28 August to 25 November 2026, inclusive. Its 90 daily call totals reproduce the approved preview and sum to 1,240,000. The prior period is 30 May to 27 August, also 90 days, with 898,550 calls. The increase is approximately 38.0001%, displayed as +38%. The deterministic model matrix retains checksum `121381278`, seed `20261126`, version `demo-ultraviolet-v1`.
-
-The six models sum to 2,480,000,000 disjoint tokens and $8,940 estimated USD, versus $7,440 prior spend. Spend is 74.5% of the $12,000 workspace budget. Cost per 1,000 calls is $7.21 versus $8.28, rounded to cents, about 12.9% lower. Costs are scenario allocations, not provider pricing.
-
-Token kinds are prompt 1.20B, completion 480M, cache read 720M and cache write 80M. Cache read plus cache write is 800M / 2.48B, displayed as 32.3%. This corrects the reference's unreconciled 36% cache reading. Model-specific shares use the same formula on the filtered token kinds.
-
-Workspace outcomes partition the calls into 1,230,080 successes (99.2%), 6,200 errors (0.5%) and 3,720 rejections (0.30%). Synthetic memberships give 384 active users and 480 licensed seats (80%). Sessions total 84,500. The added prior-session scenario is 68,000, giving a +24.3% delta. Its prior daily allocation sums to 68,000; the selected allocation sums to 84,500. Weekly active users is an illustrative workspace aggregate of 312. Latency p50/p95 of 1.2/3.4 seconds comes from one successful-response histogram.
-
-Weekly calls cover twelve full Monday to Sunday weeks from 31 August to 22 November. They total 1,156,152 calls, equal to the matching daily subset. The six partial-boundary dates are excluded. The daily context shows 90 / 90 active days for each selectable scope. The 15 October support rollout is illustrative and does not establish a cause for growth.
-
-## Points and tiles
-
-The page has **8 of the allowed 12 point bindings**. Each ID has prefix `demo.ultraviolet:`:
-
-```text
-summary
-daily_calls
-daily_context
-weekly_calls_by_model
-model_options
-adoption
-token_kinds
-supporting
-```
-
-`summary` is one numeric record shared by five KPI/stats consumers. Point limits count keys in `spec.data`, including unused aliases, rather than tile count or returned rows. Existing unused readers remain available but consume no page binding.
-
-| Tile ID | Type | Input |
+| Tile | Type and treatment | Point |
 | --- | --- | --- |
-| model_picker | control.select | model_options through the model parameter |
-| growth | kpi, hero | summary |
-| daily | chart, line, hero | daily_calls |
+| model_picker | control.select, inline header | model_options through Model |
+| growth | kpi, hero size, quiet surface | summary |
+| daily | chart.echarts, area, glow, missing zero, hero surface | daily_calls |
 | daily_context | text, quiet | daily_context |
-| weekly | chart, bar | weekly_calls_by_model |
-| adoption | chart, doughnut | adoption |
-| adoption_rate | kpi, compact | summary |
+| weekly | chart.echarts, stacked_area, missing zero | weekly_calls_by_model |
+| adoption | chart.echarts, ring | adoption |
 | spend | kpi | summary |
 | sessions | kpi | summary |
 | tokens | chart, bar | token_kinds |
 | stats | stats, quiet | summary |
 | supporting | text, quiet | supporting |
 
-The stats items are sessions, active users, success, rejected calls, p50, p95, cache share and total tokens. The first six explicitly state All models. The last two follow Model.
+The eight bindings are `summary`, `daily_calls`, `daily_context`, `weekly_calls_by_model`, `model_options`, `adoption`, `token_kinds` and `supporting`. Point limits count keys in `spec.data`, including unused aliases. KPI details remain both at the top level and in `options.details` for the shared interface and current renderer.
 
-## ECharts fallbacks
+The host declares `wc-echarts` next to `wc-chartjs`, exactly as app-template-raw commit `2303692` does: component `wippy-swiss/echarts`, version `>=v0.0.0`, parameter `server = app:gateway`. The lead owns the workspace replacement and lock files.
 
-The read-only EE2-2927 checkout is `C:/Projects/wippy-dashboards/.local/worktrees/echarts-tile`. At inspection its `chart.echarts` claim exposes `line`, `area`, `bar`, `stacked_bar` and `doughnut`, with only `kind` and `label` options. Its renderer has a solid area fill, with no gradient/glow preset, stacked area, ring-centre text or rollout annotation. Therefore this page publishes with built-in charts and does not require ECharts to be installed.
+The renderer contract is in the ECharts lane's `src/components/_index.yaml` and `src/docs/overview.md`. Daily and weekly use x/y mappings and optional series. Only call counts use `missing = "zero"`. Adoption supplies one scalar-frame row with measures `value = 384` and `total = 480`. Its centre shows 80% and "seats active". Its denominator reads "384 active / 480 licensed". A plotted rollout annotation remains a renderer follow-up; nearby text retains the illustrative timing and non-causal caveat.
 
-| Reference panel | Condition for using ECharts | Working fallback in this spec |
-| --- | --- | --- |
-| Daily demand | Declared gradient and glow options | Built-in line, with the same 90 exact observations and a nearby rollout caveat |
-| Weekly model ribbons | Declared stacked-area kind | Built-in model bars, preserving exact complete-week totals |
-| Seat adoption | Declared ring with centre value | Built-in doughnut plus the 80% adoption KPI and 384 / 480 caption |
+The facade gives time plots a local 500 px minimum, horizontal scrollbars and an inset edge cue. Context names the scroll action. The ring keeps its normal width. Header content uses the same 22 px leading inset as frame content under the current 12 px margin and 10 px padding contract. The module owns frame metrics. Raw HTML is disabled in Markdown, so methodology remains visible text rather than an unsupported inline disclosure.
 
-Do not change those tiles to `chart.echarts` just because its base claim exists. Confirm the new option names and host installation first. The chart source and field mappings can stay unchanged. A plotted rollout annotation remains a renderer follow-up; the visible text is already supplied.
+Sales navigation permits the canonical Ultraviolet, LLM usage, App activity and LLM calls routes, plus Overview and People. Other pages remain reachable by their existing routes. The full page list still serves the route resolver.
 
-## Verify and publish
+## Reconciled data and scope
 
-From the demo worktree on Windows:
+The selected 90 days, 28 Aug to 25 Nov 2026, contain 1,240,000 calls. The prior 90 days, 30 May to 27 Aug, contain 898,550. Growth rounds to +38%. Seed `20261126`, version `demo-ultraviolet-v1` and model-cell checksum `121381278` are unchanged.
+
+Models sum to 2.48B tokens and $8,940 estimated USD, versus $7,440 prior spend. Spend is 74.5% of a $12,000 workspace budget. Cost per 1,000 calls is $7.21 versus $8.28, about 12.9% lower. Costs are scenario allocations, not provider prices.
+
+Disjoint token kinds are prompt 1.20B, completion 480M, cache read 720M and cache write 80M. Cache share is read plus write divided by all tokens: 800M / 2.48B = 32.3%. Weekly ribbons cover 31 Aug to 22 Nov 2026, twelve complete Monday to Sunday weeks. Partial weeks are omitted, so weekly totals differ from full-window calls.
+
+Model changes growth, both call totals, daily and weekly calls, spend, unit cost, tokens and cache share. Memberships, sessions, people, outcomes and latency stay All models. Workspace readings are 384 / 480 seats, 84,500 sessions versus 68,000 prior, 312 weekly active users, 99.2% success, 0.3% rejected, and p50/p95 latency of 1.2/3.4 seconds. The illustrative 15 Oct rollout does not establish a cause for growth.
+
+The fixture ends 25 Nov 2026 UTC. Computed timestamps mean read time. Data-as-of remains unknown in the point envelope.
+
+## Validation
+
+From this worktree:
 
 ```powershell
-$env:WIPPY = 'C:\Projects\wippy-dashboards\.local\bin\wippy-0.3.68a\wippy.exe'
+$env:WIPPY = 'C:/Projects/wippy-dashboards/.local/bin/wippy-0.3.68a/wippy.exe'
 .\make.bat test-demo-ultraviolet
+.\make.bat build-app-main
 ```
 
-The Makefile and Windows adapter run the same pure CLI harness. Preparation copies and byte-verifies 11 production/test inputs under `.local/tmp/tmp-ultraviolet-tests`. No app services, database, credentials or HTTP listener are loaded. The suite checks fixture arithmetic, every model, single-reset source options, declarations and examples, shared KPI/stats fields, responsive composition, and selected publication with revision handling. It prints the point IDs and tile types.
+The pure CLI suite passes 25/25 cases on 27 Nov 2026. It checks arithmetic, every model, declarations/examples, the point budget, every layout, ECharts mappings/options, ring data, and publication acceptance/refusal through the test stub. The target prepares eleven byte-verified inputs in `.local/tmp/tmp-ultraviolet-tests`; it starts no app services or database. Permissions, engine sizing, route collisions, transactions and idempotency storage still require the engine.
 
-The test-only publish adapter checks the 12-point, 30-tile and 8-parameter limits, duplicate JSON members, routes, point declarations, arguments, fields, shapes, KPI details and options, stats items, header limits and parameter placeholders, header-control exclusion, footer, emphasis, events and all layout trees. It rejects thirteen bindings, including unused aliases, and a fifteen-binding regression. The store fixture requires revision 7. Permissions, stored route collisions, transactions, idempotency storage and concurrent publication still need the engine.
+The host build and type check pass. Navigation uses `mountPrefix` before the route allowlist comparison, preserving pages whose published mount ends in `/:part(.*)*`. The navigation package passes 62 tests; a local source-level check passes fourteen allowlist cases, including dynamic mounts and excluded copies. The scoped host gate has zero failures and two warnings: surface-scale use in attention-tracer and source import-map coverage for host-less loading. The install reports eight moderate dependency advisories. The structural registry scanner falsely reports four duplicate keys at the valid `- &reader` anchor. Wippy's loader and a full YAML parser accept the file.
 
-`make.bat test-demo-ultraviolet` passes 25/25 cases with Wippy 0.3.68a on 27 November 2026. This is CLI validation against the shared interface. No real API publication or browser rendering is claimed.
+## Exact lead browser checks
 
-The isolated instance is port **8096**, documented in `.local/wippy-run.md`. After the BOARD/KPI/THEME integration and the required Wippy run-card checks, publish only this page with authenticated `POST /api/v1/demo/build?page=ultraviolet`. The Lua equivalent is `demo.actor:build_pages` with `{ page = "ultraviolet" }`. Never publish to 8086. The existing unqualified builder retains its three-page behavior and preserves base revisions.
+Live browser acceptance is pending integration. Use only the isolated instance at port 8096 and its `.local/wippy-run.md`. Do not publish to 8086.
 
-Check for exactly one result with ID `demo_ultraviolet`, a revision and no size warnings. An `applying` state is pending. Inside the app, the route is `/home/dash/ultraviolet`. Check both themes at 1440, 768 and 390 px, including every model and reset, the dated baseline pair, header scope, chart labels, quiet freshness details, and the last notes tile. Data-as-of remains unknown in the current point envelope; the fixed fixture end is disclosed as 25 November 2026, and computed time means read time.
+1. Integrate and build the module lanes. Follow the run card's preflight/restart/check procedure to load dependency and Lua changes. Publish with authenticated `POST /api/v1/demo/build?page=ultraviolet`. Require one result, ID `demo_ultraviolet`, a completed revision and no `slot_too_small` warning in any layout. An `applying` result is pending.
+2. Open `http://127.0.0.1:8096/home/dash/ultraviolet` with a fresh cache query. Check light and dark at outer widths 1440, 768 and 390 px. Record board width because the sidebar can change the active layout. Also check board-width boundaries 699/700 and 1139/1140. Require eleven tiles, one inline control, one luminous daily card, both dated baseline totals, and no clipped text or vertical inner scrolling in any tile.
+3. In both modes, open Model, focus an unselected option, select GPT-4.1 mini, then use All, Clear and Clear all. Require one labelled reset option, no blank row or null chip, no control-height jump, readable selected/focused colours, and restored +38% with 1,240,000 / 898,550 calls. Repeat all six models; require 80% and 384 / 480 to remain constant while call/cost/token values change.
+4. Confirm rendered `<wippy-echarts>` elements in daily, weekly and adoption. Check area glow/fading fill, stacked ribbons, a neutral ring remainder, themed axes, stable series colours across filter/reset, an 80% centre and the full denominator. Confirm exact-data tables remain available. At phone width, scroll both time plots to their final date. Require plot width at least 500 px, visible scrollbar/edge cue and nearby instruction, with no board-wide horizontal overflow.
+5. Probe actual overlay and selected-option consumer roots. Light overlay: `#fcfaff`; selected: `#e4d8ff` / `#582b9b`; focused selected: `#d8baff` / `#442073`. Dark overlay: `#19132c`; selected: `#2c1d48` / `#d3a4ff`; focused selected: `#482968` / `#fbf4ff`. Check menu colours, 22 px leading content alignment, Figtree text, summary readings and complete methodology. Check console and failed network requests.
+6. At 390 px, open Menu, navigate, reopen and press Escape. Require close/focus return and no development, fixture or timestamp navigation entries. At desktop, collapse and expand the sidebar. Open a known excluded development route directly to verify routing remains intact.

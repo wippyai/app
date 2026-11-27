@@ -97,9 +97,8 @@ function M.daily_context(input)
     for _, day in ipairs(fixture.selected.days) do
         if (index == 0 and day.calls or day.models[index]) > 0 then active = active + 1 end
     end
-    return record(string.format("**%d / 90 active days / %s.** Weekday rhythm, sustained growth."
-        .. "\n\nSupport rollout, 15 Oct: illustrative timing, not evidence of a cause."
-        .. "\n\nWeekly calls below cover 31 Aug to 22 Nov: 12 complete Monday to Sunday weeks. Partial boundary weeks omitted.",
+    return record(string.format("%d / 90 active days / %s. Support rollout, 15 Oct: illustrative timing, not evidence of a cause."
+        .. "\n\nOn narrow screens, scroll the daily and weekly plots horizontally.",
         active, scope(index)))
 end
 
@@ -176,8 +175,8 @@ function M.token_kinds(input)
 end
 
 function M.adoption()
-    return frame({ dimension("status"), number("seats", "seats", true) },
-        { { "Active", fixture.active_users }, { "Inactive", fixture.seats - fixture.active_users } })
+    return frame({ number("value", "seats", false), number("total", "seats", false) },
+        { { fixture.active_users, fixture.seats } })
 end
 
 function M.apps()
@@ -200,14 +199,10 @@ function M.supporting()
 end
 
 function M.scope_notes()
-    return record("## About this demo data\n\nSeat adoption uses synthetic memberships: 384 active of 480 licensed seats (80%), All models."
-        .. "\n\nWeekly calls cover 31 Aug to 22 Nov 2026: 12 full Monday to Sunday weeks. Partial weeks are omitted."
-        .. "\n\nThe 15 Oct support rollout is illustrative. It does not establish a cause for growth."
-        .. "\n\nModel selection updates growth, both call totals, daily and weekly calls, spend, unit cost, tokens and cache share."
-        .. " Seat adoption, sessions, people, outcomes and latency stay All models. Use the empty Model option to reset."
-        .. "\n\nCache share is cache read plus cache write divided by all tokens: 32.3% for All models. Token kinds are disjoint."
-        .. " Prior sessions (68,000) and weekly active users (312) are illustrative workspace aggregates. Costs are scenario allocations, not provider prices."
-        .. "\n\nThe fixture ends 25 Nov 2026 (UTC). Tile timestamps show read time.")
+    return record("### Methodology and source\n\nThe fixture ends 25 Nov 2026 (UTC). Tile timestamps show read time. Growth compares equal 90-day full-window totals, rounded to a whole percent."
+        .. "\n\nWeekly calls cover 31 Aug to 22 Nov 2026: 12 full Monday to Sunday weeks; partial weeks are omitted. The 15 Oct rollout does not establish a cause for growth."
+        .. "\n\nModel filters calls, cost, tokens and cache share. Synthetic memberships (384 active of 480 licensed seats, 80%), sessions, people, outcomes and latency stay All models. Clear Model to reset."
+        .. "\n\nCache read + write / all tokens is 32.3% for All models; kinds are disjoint. Prior sessions: 68,000; weekly active users: 312. Costs are scenario allocations, not provider prices.")
 end
 
 return M

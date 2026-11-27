@@ -128,7 +128,11 @@ local function main()
             else equal(user.sessions, 0) end
         end
         equal(active, 384)
-        equal(views.adoption().rows[2][2], 96)
+        local adoption = views.adoption()
+        equal(#adoption.rows, 1)
+        equal(adoption.rows[1][1], active)
+        equal(adoption.rows[1][2], #f.users)
+        equal(adoption.rows[1][1] / adoption.rows[1][2] * 100, 80)
     end)
     case("latency percentiles come from all successful responses", function()
         equal(sum(f.histogram, 2), f.successes)
@@ -201,13 +205,13 @@ local function main()
         equal(spec.data.apps, nil); equal(spec.tiles.apps, nil)
         equal(spec.data.latency, nil); equal(spec.data.scope_notes, nil)
         equal(spec.tiles.scope_notes, nil)
-        local allowed = { text = true, kpi = true, chart = true, stats = true, ["control.select"] = true }
+        local allowed = { text = true, kpi = true, chart = true, ["chart.echarts"] = true, stats = true, ["control.select"] = true }
         local tile_list = {}
         for id, tile in pairs(spec.tiles) do
             assert(allowed[tile.type]); tile_list[#tile_list + 1] = id .. "=" .. tile.type
         end
         table.sort(tile_list)
-        equal(#tile_list, 12)
+        equal(#tile_list, 11)
         io.print("Tiles: " .. table.concat(tile_list, ", "))
         for _, layout in pairs(spec.layout.layouts) do
             local seen = {}
@@ -234,7 +238,7 @@ local function main()
         equal(s.header.controls[1], "model_picker"); equal(#s.header.controls, 1)
         assert(s.header.subtitle:find("28 Aug to 25 Nov 2026", 1, true))
         equal(s.footer, "quiet")
-        equal(s.tiles.growth.emphasis, "hero"); equal(s.tiles.daily.emphasis, "hero")
+        equal(s.tiles.growth.emphasis, "quiet"); equal(s.tiles.daily.emphasis, "hero")
         equal(s.tiles.growth.options.size, "hero"); equal(s.tiles.growth.options.unit, "%")
         equal(s.tiles.growth.options.signed, true)
         equal(s.tiles.growth.details[1].field, "prior_calls")
@@ -243,19 +247,30 @@ local function main()
         equal(s.tiles.sessions.fields.previous, "prior_sessions")
         equal(s.tiles.spend.options.unit, " USD"); equal(s.tiles.sessions.options.unit, " sessions")
         equal(s.tiles.growth.options.details, s.tiles.growth.details)
-        for _, id in ipairs({ "growth", "spend", "sessions", "adoption_rate", "stats" }) do
+        for _, id in ipairs({ "growth", "spend", "sessions", "stats" }) do
             equal(s.tiles[id].data.main, "summary")
         end
         equal(s.tiles.stats.type, "stats"); equal(#s.tiles.stats.options.items, 8)
         equal(s.tiles.supporting.emphasis, "quiet")
         equal(s.params.model.label, "Model")
+        equal(s.params.model.default, nil, "null reset and initial state must converge")
+        equal(s.tiles.growth.options.caption, "AI use is expanding.")
+        equal(s.tiles.adoption_rate, nil)
+        for _, id in ipairs({ "daily", "weekly", "adoption" }) do equal(s.tiles[id].type, "chart.echarts") end
+        equal(s.tiles.daily.options.kind, "area"); equal(s.tiles.daily.options.glow, true)
+        equal(s.tiles.daily.options.missing, "zero"); equal(s.tiles.weekly.options.missing, "zero")
+        equal(s.tiles.weekly.options.kind, "stacked_area"); equal(s.tiles.weekly.fields.series, "model")
+        equal(s.tiles.adoption.options.kind, "ring"); equal(s.tiles.adoption.options.missing, nil)
+        equal(s.tiles.adoption.fields.value, "value"); equal(s.tiles.adoption.fields.total, "total")
+        equal(s.tiles.adoption.options.caption, "seats active")
+        equal(s.tiles.adoption.options.value_label, "active"); equal(s.tiles.adoption.options.total_label, "licensed")
         equal(s.tiles.prior, nil); equal(s.tiles.selected, nil); equal(s.tiles.story, nil); equal(s.tiles.models, nil)
         local choices = views.model_options().rows
         equal(#choices, 6)
         for _, choice in ipairs(choices) do assert(choice[1] ~= "", "duplicate component reset option") end
         local notes = views.supporting().text
-        for _, phrase in ipairs({ "## About this demo data", "synthetic memberships", "384 active of 480",
-            "(80%)", "31 Aug to 22 Nov 2026", "12 full Monday to Sunday weeks", "15 Oct",
+        for _, phrase in ipairs({ "### Methodology and source", "Synthetic memberships", "384 active of 480",
+            "80%", "31 Aug to 22 Nov 2026", "12 full Monday to Sunday weeks", "15 Oct",
             "does not establish a cause", "latency stay All models", "25 Nov 2026 (UTC)", "32.3%" }) do
             assert(notes:find(phrase, 1, true), "missing note: " .. phrase)
         end
@@ -264,11 +279,11 @@ local function main()
         local s = ultraviolet.spec()
         local desktop = s.layout.layouts.lg.children
         equal(desktop[1].direction, "horizontal")
-        equal(desktop[1].children[1].panel, "growth"); equal(desktop[1].children[1].size, "3fr")
+        equal(desktop[1].children[1].panel, "growth"); equal(desktop[1].children[1].size, "4fr")
         local analysis = desktop[1].children[2]
-        equal(analysis.size, "9fr"); equal(analysis.children[1].panel, "daily")
+        equal(analysis.size, "8fr"); equal(analysis.children[1].panel, "daily")
         equal(analysis.children[3].children[1].panel, "weekly")
-        equal(analysis.children[3].children[2].children[1].panel, "adoption")
+        equal(analysis.children[3].children[2].panel, "adoption")
         equal(analysis.children[4].children[1].panel, "spend")
         equal(analysis.children[4].children[2].panel, "sessions")
         equal(analysis.children[4].children[3].panel, "tokens")
@@ -282,11 +297,11 @@ local function main()
                 equal(children[4].panel, "weekly"); equal(children[5].panel, "adoption")
                 assert(width - 44 >= 240, "hero content width below the new claim")
                 assert(tonumber(children[1].size:match("(%d+)")) - 68 >= 360, "hero content height below the new claim")
-                assert(tonumber(children[6].size:match("(%d+)")) - 68 >= 96, "adoption KPI below compact minimum")
+                assert(tonumber(children[5].size:match("(%d+)")) - 68 >= 240, "ring needs space for centre and denominator")
             else
-                assert(width / 4 - 44 >= 240, "desktop rail below hero minimum")
-                assert(tonumber(analysis.children[3].children[2].children[2].size:match("(%d+)")) - 68 >= 96,
-                    "desktop adoption KPI below compact minimum")
+                assert(width / 3 - 44 >= 240, "desktop rail below hero minimum")
+                assert(tonumber(analysis.children[3].size:match("(%d+)")) - 68 >= 240,
+                    "desktop ring needs space for centre and denominator")
             end
         end
     end)
@@ -460,6 +475,11 @@ local function main()
         refused(function(s) s.tiles.daily.fields.extra = "calls" end)
         refused(function(s) s.tiles.daily.options.kind = "stacked" end)
         refused(function(s) s.tiles.daily.options.label = 42 end)
+        refused(function(s) s.tiles.daily.options.glow = "true" end)
+        refused(function(s) s.tiles.weekly.options.missing = "interpolate" end)
+        refused(function(s) s.tiles.adoption.options.caption = 80 end)
+        refused(function(s) s.tiles.adoption.fields.total = nil end, "format_mismatch")
+        refused(function(s) s.tiles.daily.fields.x = nil end, "format_mismatch")
         refused(function(s) s.tiles.model_picker.param = "missing" end)
         refused(function(s) s.tiles.daily.state_display = { error = "unknown" } end)
         refused(function(s) s.tiles.daily.live = { stream = "true" } end)

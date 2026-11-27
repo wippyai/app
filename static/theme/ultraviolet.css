@@ -19,6 +19,8 @@ body,
   --p-primary-color: var(--uv-accent);
   --p-highlight-background: var(--uv-highlight);
   --p-highlight-color: var(--uv-highlight-text);
+  --p-highlight-focus-background: var(--uv-highlight-focus);
+  --p-highlight-focus-color: var(--uv-highlight-focus-text);
   color-scheme: var(--uv-color-scheme);
   color: var(--p-text-color);
   font-family: var(--uv-font-ui);
@@ -206,7 +208,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px 28px;
-  padding: 28px 30px 25px;
+  padding: 24px 22px 20px;
   color: var(--p-text-color);
 }
 .board__heading { flex: 1 1 24rem; min-inline-size: 0; }
@@ -271,26 +273,76 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .p-select-dropdown,
 .p-select-overlay,
 .p-select-option { color: var(--p-text-color); }
-.p-select-overlay { background: var(--p-content-background); border-color: var(--p-content-border-color); }
-.p-select-option-selected {
-  background: var(--p-highlight-background);
-  color: var(--p-highlight-color);
+.p-select-overlay.p-component,
+.p-menu.p-component,
+.p-tieredmenu.p-component {
+  background: var(--uv-content) !important;
+  color: var(--uv-text) !important;
+  border-color: var(--uv-border) !important;
 }
-.p-select-option-selected.p-focus {
-  background: var(--p-highlight-focus-background);
-  color: var(--p-highlight-focus-color);
+.p-select-list .p-select-option.p-select-option-selected {
+  background: var(--uv-highlight) !important;
+  color: var(--uv-highlight-text) !important;
+}
+.p-select-list .p-select-option:not(.p-disabled).p-focus {
+  background: var(--uv-hover) !important;
+  color: var(--uv-text) !important;
+}
+.p-select-list .p-select-option.p-select-option-selected.p-focus {
+  background: var(--uv-highlight-focus) !important;
+  color: var(--uv-highlight-focus-text) !important;
 }
 .shell-sidebar { background: var(--uv-sidebar-background) !important; color: var(--p-text-color); }
 .shell-sidebar .text-surface-900 { color: var(--p-text-color); }
 .shell-sidebar :is(.text-surface-400, .text-surface-500) { color: var(--p-text-muted-color); }
 .shell-drawer-content { overscroll-behavior: contain; }
+.shell-sidebar [aria-current="page"] {
+  background: var(--uv-highlight);
+  color: var(--uv-highlight-text);
+}
+.shell-sidebar nav button:not([aria-current="page"]) { color: var(--uv-muted); }
+.shell-sidebar nav button:not([aria-current="page"]):hover {
+  background: var(--uv-hover);
+  color: var(--uv-text);
+}
+.p-menu-item:not(.p-disabled).p-focus > .p-menu-item-content,
+.p-menu-item:not(.p-disabled) > .p-menu-item-content:hover {
+  background: var(--uv-hover) !important;
+  color: var(--uv-text) !important;
+}
+/* Content starts at the frame's inset, without a second renderer inset. This
+   reduces internal padding only; the engine's outer sizing stays unchanged. */
+.dash-kpi--hero,
+.dash-chart,
+.dash-stats { padding-inline: 0; }
+/* A local plot viewport preserves readable time spacing. The context text names
+   the horizontal action; the visible scrollbar and inset edge mark its extent.
+   The ring and the board itself keep their normal widths. */
+.frame[data-tile-id="daily"],
+.frame[data-tile-id="weekly"] {
+  --uv-time-plot-min: 500px;
+  --uv-time-plot-edge: inset -3px 0 0 var(--uv-border);
+}
+.dash-chart__plot {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: auto;
+  scrollbar-color: var(--uv-accent) var(--uv-content);
+}
+wippy-echarts.dash-chart__canvas { min-inline-size: var(--uv-time-plot-min, 0px); }
+.dash-chart__plot:has(wippy-echarts) {
+  box-shadow: var(--uv-time-plot-edge, none);
+}
+/* Facade CSS reaches Markdown's content root, whose local body rule otherwise
+   supplies a system font. Frame sizing stays with the board. */
+.markdown-container { font-family: var(--uv-font-ui); font-size: 14px; }
 @media (max-width: 768px) {
-  .board__header { padding-inline: 24px; }
+  .board__header { padding-inline: 22px; }
   .board__heading { flex-basis: 100%; }
   .board__header-meta { text-align: start; }
 }
 @media (max-width: 450px) {
-  .board__header { padding: 20px 16px 22px; }
+  .board__header { padding: 20px 22px; }
   .board__title { font-size: 28px; }
   .board__controls { inline-size: 100%; }
   .board__control { flex: 1 1 100%; }

@@ -1,3 +1,4 @@
+import { mountPrefix } from '@example/app-nav'
 import type { NavItem, PageInfo } from '@example/app-nav'
 
 /**
@@ -22,11 +23,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
  */
 export const NAV_GROUPS: readonly string[] = ['Dashboards']
 
+// Stable page identities only. New fixture pages never enter sales navigation
+// merely because they belong to the Dashboards group. Routing uses the full list.
+const SALES_ROUTES = new Set(['/dash/ultraviolet', '/reports/llm-usage', '/ops/app-activity', '/reports/llm-calls'])
+
 /** Sales presentation only. Exclusion affects menu items, never page routing. */
 export function isSalesPage(page: PageInfo): boolean {
-  const identity = `${page.id} ${page.mountRoute ?? ''}`
-  if (/(?:^|[\s/:])(?:rc2_tour|visual_live|visual_artifact|fx_[\w-]*)(?=$|[\s/:])/i.test(identity))
-    return false
-  // Published test copies have a date/time suffix; retain the canonical page.
-  return !/(?:\d{4}[-_]\d{2}[-_]\d{2}|\d{8}[-_]\d{6}|\d{10,13})/.test(`${identity} ${page.title}`)
+  return !!page.mountRoute && SALES_ROUTES.has(mountPrefix(page.mountRoute))
 }

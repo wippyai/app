@@ -238,17 +238,17 @@ entries:
     meta:
       <<: *point
       title: Demo seat adoption / All models
-      description: "Synthetic selected-period seat partition: 384 active and 96 inactive, 480 total. All models; 80% adoption. Seed demo-ultraviolet-v1."
+      description: "Synthetic selected-period seat ratio: 384 active of 480 licensed. All models; 80% adoption. One value/total row for the ring. Seed demo-ultraviolet-v1."
       func: demo.ultraviolet:read_adoption
       args_schema: *no_args
       output:
-        shape: category
+        shape: scalar
         fields: &adoption_fields
-          - { name: status, type: string, role: dimension, nullable: false }
-          - { name: seats, type: number, role: measure, unit: seats, additive: true, nullable: false }
+          - { name: value, type: number, role: measure, unit: seats, additive: false, nullable: false }
+          - { name: total, type: number, role: measure, unit: seats, additive: false, nullable: false }
       example:
         args: {}
-        data: { schema: wippy.dashboard_frame/v1, fields: *adoption_fields, rows: [[Active, 384], [Inactive, 96]] }
+        data: { schema: wippy.dashboard_frame/v1, fields: *adoption_fields, rows: [[384, 480]] }
   - name: apps
     kind: registry.entry
     meta:
