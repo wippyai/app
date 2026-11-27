@@ -28,7 +28,7 @@ function M.spec()
     local tiles = {
         model_picker = { type = "control.select", param = "model", options = { label = "Model" } },
         growth = kpi("growth_percent", { label = "90-day call growth", eyebrow = "90-day growth",
-            unit = "%", signed = true, size = "hero", caption = "AI use is expanding." },
+            unit = "%", signed = true, size = "hero", hero_size = 100, caption = "AI use is expanding." },
             nil, {
                 { field = "prior_calls", label = "Prior / 30 May to 27 Aug" },
                 { field = "selected_calls", label = "Selected / 28 Aug to 25 Nov" },
@@ -39,21 +39,21 @@ function M.spec()
                 annotations = { { x = "2026-10-15", label = "Support rollout" } } } },
         daily_context = { type = "text", data = { main = "daily_context" }, emphasis = "quiet" },
         weekly = { type = "chart.echarts", data = { main = "weekly_calls_by_model" },
-            fields = { x = "week", y = { "calls" }, series = "model" },
+            fields = { x = "week_start", y = { "calls" }, series = "model" },
             options = { kind = "stacked_area", missing = "observed", grain = "week",
-                label = "Calls per week by model / 12 complete weeks" } },
+                label = "Weekly calls by model / 31 Aug to 22 Nov 2026 / partial weeks omitted" } },
         adoption = { type = "chart.echarts", data = { main = "adoption" },
             fields = { value = "value", total = "total" },
             options = { kind = "ring", label = "Seat adoption / All models", caption = "seats active",
                 value_label = "active", total_label = "licensed" } },
-        spend = kpi("estimated_usd", { label = "Estimated spend", prefix = "$", unit = " USD",
+        spend = kpi("estimated_usd", { label = "Estimated spend", prefix = "$", unit = " USD", size = "support",
             good_direction = "down", baseline_label = "Prior 90 days", caption = "Scenario cost; not provider pricing." },
             "prior_estimated_usd", {
                 { field = "budget_percent", label = "Of workspace budget", unit = "%" },
                 { field = "cost_per_thousand", label = "Cost / 1,000 calls", prefix = "$", unit = " USD" },
                 { field = "prior_cost_per_thousand", label = "Prior cost / 1,000 calls", prefix = "$", unit = " USD" },
             }),
-        sessions = kpi("sessions", { label = "Sessions / All models", good_direction = "up",
+        sessions = kpi("sessions", { label = "Sessions / All models", size = "support", good_direction = "up",
             baseline_label = "Prior 90 days" },
             "prior_sessions", {
                 { field = "weekly_active_users", label = "Weekly active users", unit = " people" },
@@ -61,7 +61,7 @@ function M.spec()
         tokens = chart("token_kinds", "doughnut", "kind", "tokens", "Token mix / disjoint kinds"),
         token_counts = { type = "text", data = { main = "token_counts" }, emphasis = "quiet",
             options = { label = "Exact token counts" } },
-        stats = { type = "stats", data = { main = "summary" }, emphasis = "quiet", options = { items = {
+        stats = { type = "stats", data = { main = "summary" }, emphasis = "quiet", options = { columns = 8, items = {
             { field = "sessions", label = "Sessions / All models" },
             { field = "active_users", label = "Active users / All models" },
             { field = "success_percent", label = "Success / All models", unit = "%" },
@@ -79,17 +79,18 @@ function M.spec()
     tiles.growth.emphasis, tiles.daily.emphasis = "quiet", "hero"
     -- The narrative spans the full desktop analysis. Header controls are outside the trees.
     local analysis = column({
-        slot("daily", "370px"), slot("daily_context", "164px"),
-        row("370px", { slot("weekly", "2fr"), slot("adoption", "1fr") }),
-        row("460px", { slot("spend", "1fr"), slot("sessions", "1fr"),
-            column({ slot("tokens", "252px"), slot("token_counts", "208px") }, "1fr") }),
+        slot("daily", "392px"), slot("daily_context", "164px"),
+        row("392px", { slot("weekly", "2fr"), slot("adoption", "1fr") }),
+        row("616px", { column({ slot("spend", "380px") }, "1fr"),
+            column({ slot("sessions", "308px") }, "1fr"),
+            column({ slot("tokens", "392px"), slot("token_counts", "224px") }, "1fr") }),
     }, "9fr")
     local function stacked(hero_height, stats_height, notes_height)
-        return column({ slot("growth", hero_height), slot("daily", "370px"), slot("daily_context", "204px"),
-            slot("weekly", "390px"), slot("adoption", "320px"),
-            slot("spend", "380px"), slot("sessions", "264px"),
-            slot("tokens", "252px"), slot("token_counts", "208px"), slot("stats", stats_height),
-            slot("report_context", "180px"), slot("supporting", notes_height) })
+        return column({ slot("growth", hero_height), slot("daily", "392px"), slot("daily_context", "192px"),
+            slot("weekly", "392px"), slot("adoption", "392px"),
+            slot("spend", "380px"), slot("sessions", "308px"),
+            column({ slot("tokens", "392px"), slot("token_counts", "224px") }, "616px"),
+            slot("stats", stats_height), slot("report_context", "164px"), slot("supporting", notes_height) })
     end
     return {
         spec = "wippy.dashboard_page/v1", publish = true,
@@ -98,16 +99,17 @@ function M.spec()
         header = { eyebrow = "AI usage intelligence",
             subtitle = "28 Aug to 25 Nov 2026 / 90 days / Workspace usage",
             badge = "Demo data", badge_note = "Illustrative figures, not customer data", controls = { "model_picker" } },
-        footer = "quiet",
+        footer = "report",
         params = { model = { type = "select", label = "Model", options = { data = "model_options" } } },
         data = data, tiles = tiles,
         layout = {
             breakpoints = { md = 700, lg = 1140 },
             layouts = {
-                default = stacked("428px", "340px", "380px"),
-                md = stacked("428px", "220px", "260px"),
-                lg = column({ row("1364px", { column({ slot("growth", "428px") }, "3fr"), analysis }),
-                    slot("stats", "180px"), slot("report_context", "164px"), slot("supporting", "240px") }),
+                default = stacked("428px", "372px", "348px"),
+                md = stacked("428px", "220px", "252px"),
+                lg = column({ row("1564px", { column({ slot("growth", "428px"),
+                    slot("report_context", "208px"), slot("supporting", "428px") }, "3fr"), analysis }),
+                    slot("stats", "180px") }),
             },
         },
     }

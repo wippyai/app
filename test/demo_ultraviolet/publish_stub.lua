@@ -95,7 +95,7 @@ local function validate(body)
     need(next(actions) == nil, "action validation is outside this fixture harness")
     need(count(params) <= 8, "at most 8 parameters per page")
     need(count(tiles) <= 30, "at most 30 tiles per page")
-    need(body.footer == nil or body.footer == "quiet" or body.footer == "full", "invalid footer")
+    need(body.footer == nil or body.footer == "quiet" or body.footer == "full" or body.footer == "report", "invalid footer")
     local controls = {}
     if body.header ~= nil then
         local header = object(body.header, "header")
@@ -228,13 +228,18 @@ local function validate(body)
                 need(options[key] == nil or type(options[key]) == "string", "invalid KPI " .. key)
             end
             need(options.signed == nil or type(options.signed) == "boolean", "invalid KPI signed")
-            need(options.size == nil or options.size == "hero" or options.size == "default" or options.size == "compact", "invalid KPI size")
+            need(options.size == nil or options.size == "hero" or options.size == "support"
+                or options.size == "default" or options.size == "compact", "invalid KPI size")
+            need(options.hero_size == nil or (type(options.hero_size) == "number"
+                and options.hero_size >= 32 and options.hero_size <= 112), "invalid KPI hero_size")
             need(options.good_direction == nil or options.good_direction == "up" or options.good_direction == "down", "invalid KPI direction")
             if tile.details ~= nil then readings(tile.details, "KPI details", 0, 8) end
             if options.details ~= nil then readings(options.details, "KPI option details", 0, 8) end
         else need(tile.details == nil, "only KPI has details") end
         if tile.type == "stats" then
-            for key in pairs(options) do need(key == "items", "unknown stats option") end
+            for key in pairs(options) do need(key == "items" or key == "columns", "unknown stats option") end
+            need(options.columns == nil or (type(options.columns) == "number" and options.columns % 1 == 0
+                and options.columns >= 1 and options.columns <= 12), "invalid stats columns")
             readings(options.items, "stats", 1, 12)
         end
         if tile.type == "chart" and options.kind ~= nil then

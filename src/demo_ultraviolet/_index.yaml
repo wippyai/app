@@ -104,7 +104,7 @@ entries:
     meta:
       <<: *point
       title: Demo daily demand context
-      description: Observed active-day count for the selected model, illustrative rollout caveat and complete weekly coverage beside the daily chart.
+      description: Observed active-day count for the selected model, illustrative rollout caveat and horizontal plot scroll instruction beside the daily chart.
       func: demo.ultraviolet:read_daily_context
       example: { args: {}, data: { text: "90 / 90 active days / All models. Support rollout, 15 Oct: illustrative timing, not evidence of a cause." } }
   - name: growth_story
@@ -176,12 +176,12 @@ entries:
     meta:
       <<: *point
       title: Demo weekly calls by model
-      description: Twelve complete Monday to Sunday weeks, 31 Aug to 22 Nov 2026. Six models in fixed order. Omits partial weeks; reconciles to that daily subset.
+      description: Twelve complete Monday to Sunday weeks, 31 Aug to 22 Nov 2026. week_start is the Monday of each covered week. Six models in fixed order. Omits partial weeks; reconciles to that daily subset.
       func: demo.ultraviolet:read_weekly_calls_by_model
       output:
         shape: series
         fields: &weekly_fields
-          - { name: week, type: date, role: dimension, nullable: false }
+          - { name: week_start, type: date, role: dimension, nullable: false }
           - { name: model, type: string, role: dimension, nullable: false }
           - { name: calls, type: number, role: measure, unit: calls, additive: true, nullable: false }
       example:
@@ -264,7 +264,7 @@ entries:
     meta:
       <<: *point
       title: Demo fixture and refresh context
-      description: Report-level fixed fixture end date, refresh meaning and pointer to methodology. Synthetic data only.
+      description: Report-level fixed fixture end date and refresh meaning. Synthetic data only.
       func: demo.ultraviolet:read_report_context
       args_schema: *no_args
       example: { args: {}, data: { text: "Fixture ends 25 Nov 2026 (UTC). Read times indicate refresh, not new observations." } }

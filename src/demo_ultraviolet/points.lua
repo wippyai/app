@@ -97,8 +97,8 @@ function M.daily_context(input)
     for _, day in ipairs(fixture.selected.days) do
         if (index == 0 and day.calls or day.models[index]) > 0 then active = active + 1 end
     end
-    return record(string.format("%d/90 active days / %s. 15 Oct Support rollout: illustrative timing, not evidence of a cause."
-        .. " Scroll plots horizontally on narrow screens.",
+    return record(string.format("%d/90 active days / %s. 15 Oct rollout: illustrative timing, not evidence of a cause."
+        .. " Scroll time plots horizontally.",
         active, scope(index)))
 end
 
@@ -141,7 +141,7 @@ function M.weekly_calls_by_model(input)
             end
         end
     end
-    return frame({ dimension("week", "date"), dimension("model"), number("calls", "calls", true) }, rows)
+    return frame({ dimension("week_start", "date"), dimension("model"), number("calls", "calls", true) }, rows)
 end
 
 function M.model_options()
@@ -179,8 +179,9 @@ function M.token_counts(input)
     if not index then return nil, err end
     local function compact(value)
         if value % 10000000 == 0 and value >= 1000000000 then return string.format("%gB", value / 1000000000) end
-        -- All-model counts are exact millions. Selected-model counts retain exact integers.
+        -- Use exact tenths of a million when possible; retain integers for finer counts.
         if value % 1000000 == 0 then return string.format("%gM", value / 1000000) end
+        if value % 100000 == 0 then return string.format("%.1fM", value / 1000000) end
         return comma(value)
     end
     local counts = {}
@@ -216,13 +217,13 @@ function M.supporting()
 end
 
 function M.scope_notes()
-    return record("### Methodology and source\n\nGrowth compares equal 90-day totals, rounded to a whole percent. Weekly calls cover 31 Aug to 22 Nov 2026; 12 full weeks, with partial weeks omitted."
+    return record("### Methodology and source\n\nGrowth compares equal 90-day call totals, rounded to a whole percent. Token kinds are disjoint. Costs are scenario allocations, not provider prices."
         .. "\n\nModel filters calls, cost, tokens and cache share. Seats, sessions, people, outcomes and latency stay All models. Clear Model to reset."
-        .. "\n\nToken kinds are disjoint. Costs are scenario allocations, not provider prices. Source: demo-ultraviolet-v1.")
+        .. " Source: demo-ultraviolet-v1.")
 end
 
 function M.report_context()
-    return record("Fixture ends 25 Nov 2026 (UTC). Read times indicate refresh, not new observations. Synthetic data; methodology and source follow below.")
+    return record("Fixture ends 25 Nov 2026 (UTC). Read times indicate refresh, not new observations.")
 end
 
 return M

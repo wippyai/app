@@ -144,6 +144,7 @@ local function main()
     end)
     case("weekly bars reconcile to twelve complete weeks and daily subset", function()
         local weekly = views.weekly_calls_by_model()
+        equal(weekly.fields[1].name, "week_start")
         equal(#weekly.rows, 72)
         equal(weekly.rows[1][1], "2026-08-31")
         equal(weekly.rows[72][1], "2026-11-16")
@@ -239,9 +240,11 @@ local function main()
         equal(s.header.badge_note, "Illustrative figures, not customer data")
         equal(s.header.controls[1], "model_picker"); equal(#s.header.controls, 1)
         assert(s.header.subtitle:find("28 Aug to 25 Nov 2026", 1, true))
-        equal(s.footer, "quiet")
+        equal(s.footer, "report")
         equal(s.tiles.growth.emphasis, "quiet"); equal(s.tiles.daily.emphasis, "hero")
         equal(s.tiles.growth.options.size, "hero"); equal(s.tiles.growth.options.unit, "%")
+        equal(s.tiles.growth.options.hero_size, 100)
+        equal(s.tiles.spend.options.size, "support"); equal(s.tiles.sessions.options.size, "support")
         equal(s.tiles.growth.options.signed, true)
         equal(s.tiles.growth.details[1].field, "prior_calls")
         equal(s.tiles.growth.details[2].field, "selected_calls")
@@ -254,6 +257,7 @@ local function main()
             equal(s.tiles[id].data.main, "summary")
         end
         equal(s.tiles.stats.type, "stats"); equal(#s.tiles.stats.options.items, 8)
+        equal(s.tiles.stats.options.columns, 8)
         equal(s.tiles.supporting.emphasis, "quiet")
         equal(s.params.model.label, "Model")
         equal(s.params.model.default, nil, "null reset and initial state must converge")
@@ -263,6 +267,9 @@ local function main()
         equal(s.tiles.daily.options.kind, "area"); equal(s.tiles.daily.options.glow, true)
         equal(s.tiles.daily.options.missing, "zero"); equal(s.tiles.weekly.options.missing, "observed")
         equal(s.tiles.weekly.options.grain, "week")
+        equal(s.tiles.weekly.fields.x, "week_start")
+        assert(s.tiles.weekly.options.label:find("31 Aug to 22 Nov 2026", 1, true))
+        assert(s.tiles.weekly.options.label:find("partial weeks omitted", 1, true))
         equal(#s.tiles.daily.options.annotations, 1)
         equal(s.tiles.daily.options.annotations[1].x, "2026-10-15")
         equal(s.tiles.daily.options.annotations[1].label, "Support rollout")
@@ -277,7 +284,7 @@ local function main()
         equal(#choices, 6)
         for _, choice in ipairs(choices) do assert(choice[1] ~= "", "duplicate component reset option") end
         local notes = views.supporting().text
-        for _, phrase in ipairs({ "### Methodology and source", "31 Aug to 22 Nov 2026", "12 full weeks",
+        for _, phrase in ipairs({ "### Methodology and source", "equal 90-day call totals",
             "latency stay All models", "Token kinds are disjoint", "demo-ultraviolet-v1" }) do
             assert(notes:find(phrase, 1, true), "missing note: " .. phrase)
         end
@@ -294,27 +301,70 @@ local function main()
         equal(analysis.size, "9fr"); equal(analysis.children[1].panel, "daily")
         equal(analysis.children[3].children[1].panel, "weekly")
         equal(analysis.children[3].children[2].panel, "adoption")
-        equal(analysis.children[4].children[1].panel, "spend")
-        equal(analysis.children[4].children[2].panel, "sessions")
+        equal(analysis.children[4].children[1].children[1].panel, "spend")
+        equal(analysis.children[4].children[2].children[1].panel, "sessions")
         equal(analysis.children[4].children[3].children[1].panel, "tokens")
+        equal(analysis.children[4].children[3].children[2].panel, "token_counts")
+        equal(desktop[1].children[1].children[2].panel, "report_context")
+        equal(desktop[1].children[1].children[3].panel, "supporting")
         for _, width in ipairs({ 1440, 1140, 768, 700, 390, 334 }) do
             local key = width >= s.layout.breakpoints.lg and "lg" or width >= s.layout.breakpoints.md and "md" or "default"
             local children = s.layout.layouts[key].children
-            equal(children[#children - 2].panel, "stats")
-            equal(children[#children - 1].panel, "report_context")
-            equal(children[#children].panel, "supporting")
             if width < s.layout.breakpoints.lg then
+                equal(children[#children - 2].panel, "stats")
+                equal(children[#children - 1].panel, "report_context")
+                equal(children[#children].panel, "supporting")
+                equal(children[8].children[1].panel, "tokens")
+                equal(children[8].children[2].panel, "token_counts")
                 equal(children[1].panel, "growth"); equal(children[2].panel, "daily")
                 equal(children[4].panel, "weekly"); equal(children[5].panel, "adoption")
                 assert(width - 44 >= 240, "hero content width below the new claim")
                 assert(tonumber(children[1].size:match("(%d+)")) - 68 >= 360, "hero content height below the new claim")
                 assert(tonumber(children[5].size:match("(%d+)")) - 68 >= 240, "ring needs space for centre and denominator")
             else
+                equal(children[#children].panel, "stats")
                 assert(width / 4 - 44 >= 240, "desktop rail below hero minimum")
                 assert(tonumber(analysis.children[3].size:match("(%d+)")) - 68 >= 240,
                     "desktop ring needs space for centre and denominator")
             end
         end
+    end)
+    case("audit content allowances retain every phone reading and exact count without shrinking type", function()
+        local s = ultraviolet.spec()
+        for _, sample in ipairs({ { 378, 294 }, { 334, 294 } }) do
+            local slots = check_layout.resolve(s.layout.layouts.default, sample[1])
+            -- The audit measured 294 px of stats and 143 px of exact-count text.
+            -- Keep the full 68 px frame allowance even in report footer mode.
+            assert(slots.stats.height - 68 >= sample[2], "phone stats allowance hides readings")
+            assert(slots.token_counts.height - 68 >= 143, "token count allowance needs an inner scroll")
+        end
+        for _, input in ipairs({ {}, { args = { model = "gpt-4-1-mini" } } }) do
+            local summary = views.summary(input)
+            for _, item in ipairs(s.tiles.stats.options.items) do
+                equal(type(summary[item.field]), "number", "phone reading " .. item.field)
+            end
+        end
+        assert(#views.daily_context().text < 160, "daily caveat must fit its smaller region")
+        assert(#views.report_context().text < 90, "report caveat must fit its smaller region")
+        assert(#views.supporting().text < 400, "methodology must fit its quiet tile")
+    end)
+    case("active module declares the page presentation options used by the demo", function()
+        local s = ultraviolet.spec()
+        local board, err = registry.get("wippy.dashboards.components:dashboard-layout")
+        assert(board and not err, "active module must declare dashboard-layout")
+        local function contains(list, value)
+            for _, item in ipairs(list) do if item == value then return true end end
+            return false
+        end
+        assert(contains(board.meta.props.properties.footer.enum, s.footer), "module does not support report footer")
+        local scan = claims.scan()
+        local options = claims.find(scan, "kpi").descriptor.options_schema.properties
+        assert(contains(options.size.enum, s.tiles.spend.options.size), "module does not support support KPI size")
+        local cap = s.tiles.growth.options.hero_size
+        assert(cap >= options.hero_size.minimum and cap <= options.hero_size.maximum, "hero cap outside module contract")
+        local columns = claims.find(scan, "stats").descriptor.options_schema.properties.columns
+        assert(s.tiles.stats.options.columns >= columns.minimum and s.tiles.stats.options.columns <= columns.maximum,
+            "summary columns outside module contract")
     end)
     case("real module size claims produce no slot_too_small warnings", function()
         local s = ultraviolet.spec()
@@ -346,6 +396,8 @@ local function main()
     end)
     case("visible token names and exact counts reconcile for all models and each model", function()
         equal(views.token_counts().text, "Prompt 1.2B\nCompletion 480M\nCache read 720M\nCache write 80M\nTotal 2.48B tokens.")
+        equal(views.token_counts({ args = { model = "gpt-4-1-mini" } }).text,
+            "Prompt 48M\nCompletion 19.2M\nCache read 28.8M\nCache write 3.2M\nTotal 99.2M tokens.")
         for _, model in ipairs(f.models) do
             local input = { args = { model = model.id } }
             local text = views.token_counts(input).text
@@ -548,7 +600,7 @@ local function main()
         refused(function(s) s.tiles.daily.on = { bad = { set = {} } } end)
         refused(function(s) s.tiles.daily.on = { select = { set = { missing = 1 } } } end)
     end)
-    case("publication validates header controls, quiet footer, emphasis, KPI and stats additions", function()
+    case("publication validates header controls, report footer, emphasis, KPI and stats additions", function()
         refused(function(s) s.header.controls = { "daily" } end)
         refused(function(s) s.header.controls = { "model_picker", "model_picker" } end)
         refused(function(s) s.header.controls = { "missing" } end)
@@ -560,12 +612,16 @@ local function main()
         refused(function(s) s.footer = "hidden" end)
         refused(function(s) s.tiles.growth.emphasis = "loud" end)
         refused(function(s) s.tiles.growth.options.size = "giant" end)
+        refused(function(s) s.tiles.growth.options.hero_size = 113 end)
+        refused(function(s) s.tiles.growth.options.hero_size = "100" end)
         refused(function(s) s.tiles.growth.options.signed = "true" end)
         refused(function(s) s.tiles.spend.options.good_direction = "left" end)
         refused(function(s) s.tiles.spend.fields.previous = "missing" end, "format_mismatch")
         refused(function(s) s.tiles.growth.details[1].field = "missing" end, "format_mismatch")
         refused(function(s) s.tiles.stats.options.items[1].field = "missing" end, "format_mismatch")
         refused(function(s) s.tiles.stats.options.items = {} end)
+        refused(function(s) s.tiles.stats.options.columns = 0 end)
+        refused(function(s) s.tiles.stats.options.columns = 2.5 end)
         refused(function(s) for i = 1, 13 do s.tiles.stats.options.items[i] = { field = "sessions", label = "Sessions" } end end)
         refused(function(s) for i = 1, 9 do s.tiles.growth.details[i] = { field = "prior_calls", label = "Prior" } end end)
         refused(function(s) s.tiles.stats.options.items[1].label = nil end)
