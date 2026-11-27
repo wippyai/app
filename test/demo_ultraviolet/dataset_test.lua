@@ -243,7 +243,7 @@ local function main()
         equal(s.footer, "report")
         equal(s.tiles.growth.emphasis, "quiet"); equal(s.tiles.daily.emphasis, "hero")
         equal(s.tiles.growth.options.size, "hero"); equal(s.tiles.growth.options.unit, "%")
-        equal(s.tiles.growth.options.hero_size, 100)
+        equal(s.tiles.growth.options.hero_size, 112)
         equal(s.tiles.spend.options.size, "support"); equal(s.tiles.sessions.options.size, "support")
         equal(s.tiles.growth.options.signed, true)
         equal(s.tiles.growth.details[1].field, "prior_calls")
@@ -268,8 +268,10 @@ local function main()
         equal(s.tiles.daily.options.missing, "zero"); equal(s.tiles.weekly.options.missing, "observed")
         equal(s.tiles.weekly.options.grain, "week")
         equal(s.tiles.weekly.fields.x, "week_start")
-        assert(s.tiles.weekly.options.label:find("31 Aug to 22 Nov 2026", 1, true))
-        assert(s.tiles.weekly.options.label:find("partial weeks omitted", 1, true))
+        equal(s.tiles.daily.options.label, "Calls per day")
+        equal(s.tiles.weekly.options.label, "Calls per week by model")
+        equal(s.tiles.adoption.options.label, "Seat adoption")
+        equal(s.tiles.tokens.options.label, "Token mix")
         equal(#s.tiles.daily.options.annotations, 1)
         equal(s.tiles.daily.options.annotations[1].x, "2026-10-15")
         equal(s.tiles.daily.options.annotations[1].label, "Support rollout")
@@ -277,20 +279,21 @@ local function main()
         equal(s.tiles.weekly.options.kind, "stacked_area"); equal(s.tiles.weekly.fields.series, "model")
         equal(s.tiles.adoption.options.kind, "ring"); equal(s.tiles.adoption.options.missing, nil)
         equal(s.tiles.adoption.fields.value, "value"); equal(s.tiles.adoption.fields.total, "total")
-        equal(s.tiles.adoption.options.caption, "seats active")
+        equal(s.tiles.adoption.options.caption, "seats active / All models")
         equal(s.tiles.adoption.options.value_label, "active"); equal(s.tiles.adoption.options.total_label, "licensed")
         equal(s.tiles.prior, nil); equal(s.tiles.selected, nil); equal(s.tiles.story, nil); equal(s.tiles.models, nil)
         local choices = views.model_options().rows
         equal(#choices, 6)
         for _, choice in ipairs(choices) do assert(choice[1] ~= "", "duplicate component reset option") end
         local notes = views.supporting().text
-        for _, phrase in ipairs({ "### Methodology and source", "equal 90-day call totals",
-            "latency stay All models", "Token kinds are disjoint", "demo-ultraviolet-v1" }) do
+        for _, phrase in ipairs({ "### Methodology and source", "Equal 90-day totals",
+            "cache share; others stay All models", "Disjoint token kinds", "not provider prices", "demo-ultraviolet-v1" }) do
             assert(notes:find(phrase, 1, true), "missing note: " .. phrase)
         end
-        assert(views.report_context().text:find("25 Nov 2026 (UTC)", 1, true))
-        assert(views.report_context().text:find("Read times indicate refresh", 1, true))
-        assert(views.daily_context().text:find("illustrative timing, not evidence of a cause", 1, true))
+        assert(views.report_context().text:find("25 Nov 2026 UTC", 1, true))
+        assert(views.report_context().text:find("refresh only", 1, true))
+        assert(views.report_context().text:find("31 Aug to 22 Nov; partial weeks omitted", 1, true))
+        assert(views.daily_context().text:find("illustrative, not causal", 1, true))
     end)
     case("responsive narrative rail and analysis order cover 1440, 768, 390 and 334 boards", function()
         local s = ultraviolet.spec()
@@ -333,10 +336,10 @@ local function main()
         local s = ultraviolet.spec()
         for _, sample in ipairs({ { 378, 294 }, { 334, 294 } }) do
             local slots = check_layout.resolve(s.layout.layouts.default, sample[1])
-            -- The audit measured 294 px of stats and 143 px of exact-count text.
-            -- Keep the full 68 px frame allowance even in report footer mode.
+            -- Stats retain the audit's 294 px content. Exact counts lose only
+            -- the text renderer's 24 px padding through the facade theme.
             assert(slots.stats.height - 68 >= sample[2], "phone stats allowance hides readings")
-            assert(slots.token_counts.height - 68 >= 143, "token count allowance needs an inner scroll")
+            assert(slots.token_counts.height - 68 >= 143 - 24, "token count allowance needs an inner scroll")
         end
         for _, input in ipairs({ {}, { args = { model = "gpt-4-1-mini" } } }) do
             local summary = views.summary(input)
@@ -345,8 +348,33 @@ local function main()
             end
         end
         assert(#views.daily_context().text < 160, "daily caveat must fit its smaller region")
-        assert(#views.report_context().text < 90, "report caveat must fit its smaller region")
-        assert(#views.supporting().text < 400, "methodology must fit its quiet tile")
+        assert(#views.report_context().text < 120, "report caveat must fit its smaller region")
+        assert(#views.supporting().text < 240, "methodology must fit its quiet tile")
+    end)
+    case("spend fits the audit content and token counts stay attached in shorter layouts", function()
+        local s = ultraviolet.spec()
+        for _, sample in ipairs({ { "lg", 1204, 1744 }, { "md", 756, 3756 }, { "default", 378, 3984 } }) do
+            local tree = s.layout.layouts[sample[1]]
+            local slots = check_layout.resolve(tree, sample[2])
+            -- 331 px observed spend plus headroom for the facade's 48 px value.
+            assert(slots.spend.height - 68 >= 331 + 12, "spend needs room beyond the old 19 px overflow")
+            local group = sample[1] == "lg" and tree.children[1].children[2].children[4].children[3]
+                or tree.children[8]
+            equal(group.children[1].panel, "tokens")
+            equal(group.children[2].panel, "token_counts")
+            equal(group.direction, sample[1] == "md" and "horizontal" or "vertical")
+            local function extent(node)
+                local fixed = node.size and tonumber(node.size:match("^(%d+)px$"))
+                if fixed then return fixed end
+                local total = 0
+                for _, child in ipairs(node.children or {}) do
+                    if node.direction == "horizontal" then total = math.max(total, extent(child))
+                    else total = total + extent(child) end
+                end
+                return total
+            end
+            assert(extent(tree) < sample[3], "report must be shorter than the audited allocation")
+        end
     end)
     case("active module declares the page presentation options used by the demo", function()
         local s = ultraviolet.spec()

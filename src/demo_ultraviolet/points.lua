@@ -97,8 +97,8 @@ function M.daily_context(input)
     for _, day in ipairs(fixture.selected.days) do
         if (index == 0 and day.calls or day.models[index]) > 0 then active = active + 1 end
     end
-    return record(string.format("%d/90 active days / %s. 15 Oct rollout: illustrative timing, not evidence of a cause."
-        .. " Scroll time plots horizontally.",
+    return record(string.format("%d/90 active days / %s. 15 Oct rollout is illustrative, not causal."
+        .. " Scroll time plots sideways.",
         active, scope(index)))
 end
 
@@ -217,13 +217,13 @@ function M.supporting()
 end
 
 function M.scope_notes()
-    return record("### Methodology and source\n\nGrowth compares equal 90-day call totals, rounded to a whole percent. Token kinds are disjoint. Costs are scenario allocations, not provider prices."
-        .. "\n\nModel filters calls, cost, tokens and cache share. Seats, sessions, people, outcomes and latency stay All models. Clear Model to reset."
-        .. " Source: demo-ultraviolet-v1.")
+    return record("### Methodology and source\n\nEqual 90-day totals; rounded growth. Disjoint token kinds; scenario costs, not provider prices."
+        .. "\n\nModel filters calls, cost, tokens and cache share; others stay All models. Source: demo-ultraviolet-v1.")
 end
 
 function M.report_context()
-    return record("Fixture ends 25 Nov 2026 (UTC). Read times indicate refresh, not new observations.")
+    return record("Data through 25 Nov 2026 UTC; refresh only."
+        .. " Weeks 31 Aug to 22 Nov; partial weeks omitted.")
 end
 
 return M

@@ -279,6 +279,14 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   border-radius: 0 !important;
   overflow: visible;
 }
+/* One value hierarchy at every width. The module's container caps still keep
+   the hero at 92px on tablet and 90px on phone. These are facade type roles. */
+.dash-kpi--hero .dash-kpi__value {
+  font-size: min(44cqi, var(--dash-kpi-hero-size, 112px), var(--dash-kpi-hero-limit, 90px));
+}
+.dash-kpi--support .dash-kpi__value { font-size: 48px; }
+.dash-kpi--hero .dash-kpi__value--none,
+.dash-kpi--support .dash-kpi__value--none { font-size: 20px; }
 .dash-kpi--hero .dash-kpi__caption { font-size: 24px; line-height: 1.4; }
 .dash-kpi--hero .dash-kpi__details dd { font-size: 30px; line-height: 1.2; }
 .dash-chart__title,
@@ -286,6 +294,12 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-table__caption { font: 600 15px/1.3 var(--uv-font-ui); }
 .dash-select__label,
 .dash-kpi__label { color: var(--p-text-muted-color); }
+.dash-kpi__label { font: 500 14px/1.4 var(--uv-font-ui); }
+.dash-kpi__details dt,
+.dash-stats dt { font: 400 12px/1.4 var(--uv-font-ui); }
+/* Short notes align with the chart content. Removing the renderer's second
+   inset also fits five exact token readings in their adjacent 192px slot. */
+.dash-text { display: flow-root; padding: 0; }
 .p-select-label,
 .p-select-dropdown,
 .p-select-overlay,
@@ -332,6 +346,10 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-kpi--hero,
 .dash-chart,
 .dash-stats { padding-inline: 0; }
+/* Notes share the frame's inset. Exact counts sit directly after their plot
+   without another text inset or a separate panel surface. */
+.frame[data-tile-id="tokens"] { margin-block-end: 0; }
+.frame[data-tile-id="token_counts"] { margin-block-start: 0; }
 /* A local plot viewport preserves readable time spacing. The context text names
    the horizontal action; the scrollbar and module's overflow cue mark its extent.
    The ring and the board itself keep their normal widths. */

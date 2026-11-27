@@ -106,7 +106,7 @@ entries:
       title: Demo daily demand context
       description: Observed active-day count for the selected model, illustrative rollout caveat and horizontal plot scroll instruction beside the daily chart.
       func: demo.ultraviolet:read_daily_context
-      example: { args: {}, data: { text: "90 / 90 active days / All models. Support rollout, 15 Oct: illustrative timing, not evidence of a cause." } }
+      example: { args: {}, data: { text: "90/90 active days / All models. 15 Oct rollout is illustrative, not causal. Scroll time plots sideways." } }
   - name: growth_story
     kind: registry.entry
     meta:
@@ -264,10 +264,10 @@ entries:
     meta:
       <<: *point
       title: Demo fixture and refresh context
-      description: Report-level fixed fixture end date and refresh meaning. Synthetic data only.
+      description: Fixed fixture end date, refresh meaning and complete-week coverage. Synthetic data only.
       func: demo.ultraviolet:read_report_context
       args_schema: *no_args
-      example: { args: {}, data: { text: "Fixture ends 25 Nov 2026 (UTC). Read times indicate refresh, not new observations." } }
+      example: { args: {}, data: { text: "Data through 25 Nov 2026 UTC; refresh only. Weeks 31 Aug to 22 Nov; partial weeks omitted." } }
   - name: apps
     kind: registry.entry
     meta:
@@ -312,7 +312,7 @@ entries:
       description: Labelled methodology for equal periods, complete weekly coverage, model filter scope, disjoint token kinds and synthetic scenario cost source.
       func: demo.ultraviolet:read_supporting
       args_schema: *no_args
-      example: { args: {}, data: { text: "### Methodology and source\n\nGrowth compares equal 90-day totals. Token kinds are disjoint. Source: demo-ultraviolet-v1." } }
+      example: { args: {}, data: { text: "### Methodology and source\n\nEqual 90-day totals; rounded growth. Disjoint token kinds; scenario costs, not provider prices.\n\nModel filters calls, cost, tokens and cache share; others stay All models. Source: demo-ultraviolet-v1." } }
   - name: scope_notes
     kind: registry.entry
     meta:
