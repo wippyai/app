@@ -212,7 +212,7 @@ function M.latency()
 end
 
 function M.supporting()
-    return M.scope_notes()
+    return record(M.report_context().text .. "\n\n" .. M.scope_notes().text)
 end
 
 function M.scope_notes()

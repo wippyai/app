@@ -20,7 +20,7 @@ function M.spec()
     local filtered = { summary = true, daily_calls = true, weekly_calls_by_model = true,
         token_kinds = true, token_counts = true, daily_context = true }
     for _, name in ipairs({ "summary", "daily_calls", "weekly_calls_by_model", "model_options",
-        "adoption", "token_kinds", "token_counts", "daily_context", "supporting", "report_context" }) do
+        "adoption", "token_kinds", "token_counts", "daily_context", "supporting" }) do
         data[name] = { kind = "function", ref = "demo.ultraviolet:" .. name,
             args = filtered[name] and { model = { ["$param"] = "model" },
                 start_date = "2026-08-28", end_date = "2026-11-25" } or nil }
@@ -37,7 +37,8 @@ function M.spec()
             fields = { x = "day", y = { "calls" } },
             options = { kind = "area", glow = true, missing = "zero", label = "Calls per day",
                 annotations = { { x = "2026-10-15", label = "Support rollout" } } } },
-        daily_context = { type = "text", data = { main = "daily_context" }, emphasis = "quiet" },
+        daily_context = { type = "text", data = { main = "daily_context" }, emphasis = "quiet",
+            options = { size = "note" } },
         weekly = { type = "chart.echarts", data = { main = "weekly_calls_by_model" },
             fields = { x = "week_start", y = { "calls" }, series = "model" },
             options = { kind = "stacked_area", missing = "observed", grain = "week",
@@ -60,7 +61,7 @@ function M.spec()
             }),
         tokens = chart("token_kinds", "doughnut", "kind", "tokens", "Token mix"),
         token_counts = { type = "text", data = { main = "token_counts" }, emphasis = "quiet",
-            options = { label = "Exact token counts" } },
+            options = { label = "Exact token counts", size = "note" } },
         stats = { type = "stats", data = { main = "summary" }, emphasis = "quiet", options = { columns = 8, items = {
             { field = "sessions", label = "Sessions / All models" },
             { field = "active_users", label = "Active users / All models" },
@@ -72,27 +73,35 @@ function M.spec()
             { field = "tokens_billions", label = "Total tokens", unit = "B" },
         } } },
         supporting = { type = "text", data = { main = "supporting" }, emphasis = "quiet",
-            options = { label = "Methodology and source" } },
-        report_context = { type = "text", data = { main = "report_context" }, emphasis = "quiet",
-            options = { label = "Report context" } },
+            options = { label = "Report context, methodology and source" } },
     }
     tiles.growth.emphasis, tiles.daily.emphasis, tiles.tokens.emphasis = "quiet", "hero", "quiet"
     -- The narrative spans the full desktop analysis. Header controls are outside the trees.
     local analysis = column({
-        slot("daily", "392px"), slot("daily_context", "164px"),
-        row("392px", { slot("weekly", "2fr"), slot("adoption", "1fr") }),
-        row("584px", { column({ slot("spend", "420px") }, "1fr"),
+        slot("daily", "392px"), slot("daily_context", "110px"),
+        row("392px", { slot("weekly", "1fr"), slot("adoption", "284px") }),
+        row("568px", { column({ slot("spend", "420px") }, "1fr"),
             column({ slot("sessions", "308px") }, "1fr"),
-            column({ slot("tokens", "392px"), slot("token_counts", "192px") }, "1fr") }),
-    }, "9fr")
+            column({ slot("tokens", "392px"), slot("token_counts", "176px") }, "1fr") }),
+    }, "1fr")
+    -- Laptop desktops keep the narrative rail, with two support columns so
+    -- each KPI retains its 240 px content claim. Wider desktops fit three.
+    local laptop_analysis = column({ analysis.children[1], analysis.children[2], analysis.children[3],
+        row("420px", { column({ slot("spend", "420px") }, "1fr"),
+            column({ slot("sessions", "308px") }, "1fr") }),
+        row("392px", { slot("tokens", "2fr"), slot("token_counts", "1fr") }) }, "1fr")
+    local function desktop(body, height)
+        return column({ row(height, { column({ slot("growth", "428px"),
+            slot("supporting", "384px") }, "292px"), body }), slot("stats", "180px") })
+    end
     local function stacked(hero_height, stats_height, notes_height, tablet)
         local token_group = tablet
             and row("392px", { slot("tokens", "2fr"), slot("token_counts", "1fr") })
-            or column({ slot("tokens", "392px"), slot("token_counts", "192px") }, "584px")
-        return column({ slot("growth", hero_height), slot("daily", "392px"), slot("daily_context", "164px"),
+            or column({ slot("tokens", "392px"), slot("token_counts", "176px") }, "568px")
+        return column({ slot("growth", hero_height), slot("daily", "392px"), slot("daily_context", tablet and "110px" or "132px"),
             slot("weekly", "392px"), slot("adoption", "392px"),
             slot("spend", "420px"), slot("sessions", "308px"), token_group,
-            slot("stats", stats_height), slot("report_context", "164px"), slot("supporting", notes_height) })
+            slot("stats", stats_height), slot("supporting", notes_height) })
     end
     return {
         spec = "wippy.dashboard_page/v1", publish = true,
@@ -105,13 +114,12 @@ function M.spec()
         params = { model = { type = "select", label = "Model", options = { data = "model_options" } } },
         data = data, tiles = tiles,
         layout = {
-            breakpoints = { md = 700, lg = 1140 },
+            breakpoints = { md = 700, lg = 1120, xl = 1144 },
             layouts = {
-                default = stacked("428px", "372px", "224px"),
-                md = stacked("428px", "220px", "192px", true),
-                lg = column({ row("1532px", { column({ slot("growth", "428px"),
-                    slot("report_context", "164px"), slot("supporting", "308px") }, "3fr"), analysis }),
-                    slot("stats", "180px") }),
+                default = stacked("428px", "372px", "356px"),
+                md = stacked("428px", "220px", "288px", true),
+                lg = desktop(laptop_analysis, "1706px"),
+                xl = desktop(analysis, "1462px"),
             },
         },
     }
