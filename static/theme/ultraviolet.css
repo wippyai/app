@@ -294,6 +294,11 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   backdrop-filter: none !important;
 }
 .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"]::before { display: none; }
+@container board (min-width: 1000px) {
+  /* Join the quiet narrative without changing either tile's size claim.
+     The notes reuse the growth footer and the two inner frame insets. */
+  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="supporting"] .frame { translate: 0 -76px; }
+}
 @container board (min-width: 700px) {
   .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="spend"] {
     --uv-support-columns: minmax(0, 1fr);
