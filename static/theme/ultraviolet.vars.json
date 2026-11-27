@@ -4,7 +4,8 @@
   "--v-font-family-head": "'Outfit', sans-serif",
   "--p-font-heading-scale": "1",
   "--p-font-heading-line-height": "1.05",
-  "--p-font-body-scale": "1",
+  "--p-font-body-scale": "1.076923077",
+  "--p-font-body-line-height": "1.5",
   "--p-font-heading-family": "'Outfit', sans-serif",
   "--p-font-mono-family": "ui-monospace, SFMono-Regular, Consolas, monospace",
   "@light": {

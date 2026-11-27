@@ -10,6 +10,35 @@ entries:
   - name: ultraviolet
     kind: library.lua
     source: file://ultraviolet.lua
+  - name: board
+    kind: library.lua
+    source: file://../module/board.lua
+  - name: frame
+    kind: library.lua
+    source: file://../module/frame.lua
+    modules: [json, uuid]
+  - name: shape
+    kind: library.lua
+    source: file://../module/shape.lua
+    modules: [json]
+    imports:
+      frame: demo.ultraviolet.test:frame
+  - name: check_util
+    kind: library.lua
+    source: file://../module/check/util.lua
+  - name: claims
+    kind: library.lua
+    source: file://../module/claims.lua
+    modules: [registry]
+    imports:
+      shape: demo.ultraviolet.test:shape
+      check_util: demo.ultraviolet.test:check_util
+  - name: check_layout
+    kind: library.lua
+    source: file://../module/check/layout.lua
+    imports:
+      board: demo.ultraviolet.test:board
+      claims: demo.ultraviolet.test:claims
   - name: specs
     kind: library.lua
     source: file://specs.lua
@@ -43,6 +72,8 @@ entries:
       build: demo.ultraviolet.test:build
       specs: demo.ultraviolet.test:specs
       publish: demo.ultraviolet.test:publish_stub
+      check_layout: demo.ultraviolet.test:check_layout
+      claims: demo.ultraviolet.test:claims
     meta:
       command:
         name: ultraviolet-test
@@ -54,9 +85,16 @@ entries:
             id: demo.ultraviolet.test:runner
           policies:
             - demo.ultraviolet.test:read_declarations
+            - demo.ultraviolet.test:read_claims
   - name: read_declarations
     kind: security.policy
     policy:
       resources: "demo.ultraviolet:*"
       actions: registry.get
+      effect: allow
+  - name: read_claims
+    kind: security.policy
+    policy:
+      resources: "wippy.dashboards.components:*"
+      actions: [registry.get, registry.find]
       effect: allow

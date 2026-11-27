@@ -97,8 +97,8 @@ function M.daily_context(input)
     for _, day in ipairs(fixture.selected.days) do
         if (index == 0 and day.calls or day.models[index]) > 0 then active = active + 1 end
     end
-    return record(string.format("%d / 90 active days / %s. Support rollout, 15 Oct: illustrative timing, not evidence of a cause."
-        .. "\n\nOn narrow screens, scroll the daily and weekly plots horizontally.",
+    return record(string.format("%d/90 active days / %s. 15 Oct Support rollout: illustrative timing, not evidence of a cause."
+        .. " Scroll plots horizontally on narrow screens.",
         active, scope(index)))
 end
 
@@ -174,6 +174,23 @@ function M.token_kinds(input)
     return frame({ dimension("kind"), number("tokens", "tokens", true) }, rows)
 end
 
+function M.token_counts(input)
+    local index, err = selection(input)
+    if not index then return nil, err end
+    local function compact(value)
+        if value % 10000000 == 0 and value >= 1000000000 then return string.format("%gB", value / 1000000000) end
+        -- All-model counts are exact millions. Selected-model counts retain exact integers.
+        if value % 1000000 == 0 then return string.format("%gM", value / 1000000) end
+        return comma(value)
+    end
+    local counts = {}
+    for k, kind in ipairs(fixture.token_kinds) do
+        local value = index == 0 and kind[2] or fixture.models[index].token_kinds[k]
+        counts[#counts + 1] = kind[1] .. " " .. compact(value)
+    end
+    return record(table.concat(counts, "\n") .. "\nTotal " .. compact(totals(index).tokens) .. " tokens.")
+end
+
 function M.adoption()
     return frame({ number("value", "seats", false), number("total", "seats", false) },
         { { fixture.active_users, fixture.seats } })
@@ -199,10 +216,13 @@ function M.supporting()
 end
 
 function M.scope_notes()
-    return record("### Methodology and source\n\nThe fixture ends 25 Nov 2026 (UTC). Tile timestamps show read time. Growth compares equal 90-day full-window totals, rounded to a whole percent."
-        .. "\n\nWeekly calls cover 31 Aug to 22 Nov 2026: 12 full Monday to Sunday weeks; partial weeks are omitted. The 15 Oct rollout does not establish a cause for growth."
-        .. "\n\nModel filters calls, cost, tokens and cache share. Synthetic memberships (384 active of 480 licensed seats, 80%), sessions, people, outcomes and latency stay All models. Clear Model to reset."
-        .. "\n\nCache read + write / all tokens is 32.3% for All models; kinds are disjoint. Prior sessions: 68,000; weekly active users: 312. Costs are scenario allocations, not provider prices.")
+    return record("### Methodology and source\n\nGrowth compares equal 90-day totals, rounded to a whole percent. Weekly calls cover 31 Aug to 22 Nov 2026; 12 full weeks, with partial weeks omitted."
+        .. "\n\nModel filters calls, cost, tokens and cache share. Seats, sessions, people, outcomes and latency stay All models. Clear Model to reset."
+        .. "\n\nToken kinds are disjoint. Costs are scenario allocations, not provider prices. Source: demo-ultraviolet-v1.")
+end
+
+function M.report_context()
+    return record("Fixture ends 25 Nov 2026 (UTC). Read times indicate refresh, not new observations. Synthetic data; methodology and source follow below.")
 end
 
 return M

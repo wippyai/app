@@ -246,7 +246,20 @@ local function validate(body)
                 doughnut = true, stacked_area = true, ring = true }
             need(options.kind == nil or kinds[options.kind], "invalid ECharts kind")
             need(options.glow == nil or type(options.glow) == "boolean", "invalid ECharts glow")
-            need(options.missing == nil or options.missing == "gap" or options.missing == "zero", "invalid missing policy")
+            need(options.missing == nil or options.missing == "gap" or options.missing == "zero"
+                or options.missing == "observed", "invalid missing policy")
+            need(options.grain == nil or options.grain == "day" or options.grain == "week"
+                or options.grain == "month", "invalid date grain")
+            if options.annotations ~= nil then
+                need(array(options.annotations) and #options.annotations <= 32, "invalid annotations")
+                for _, marker in ipairs(options.annotations) do
+                    object(marker, "annotation")
+                    need(type(marker.x) == "string" or type(marker.x) == "number", "invalid annotation x")
+                    need(type(marker.label) == "string" and #marker.label >= 1 and #marker.label <= 80,
+                        "invalid annotation label")
+                    for key in pairs(marker) do need(key == "x" or key == "label", "unknown annotation property") end
+                end
+            end
             for _, key in ipairs({ "caption", "value_label", "total_label" }) do
                 need(options[key] == nil or type(options[key]) == "string", "invalid ECharts " .. key)
             end

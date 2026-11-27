@@ -74,6 +74,8 @@ wippy-markdown,
   --p-content-background: var(--uv-content);
   --p-content-border-color: var(--uv-border);
   --p-font-heading-family: var(--v-font-family-head);
+  --p-font-body-scale: 1.076923077;
+  --p-font-body-line-height: 1.5;
 }
 @media (max-width: 1100px) {
   .frame[data-tile-id="story"] { --uv-story-heading-scale: 3.833333; }
@@ -122,7 +124,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 /* Calm support panels are the default. Only an explicit hero receives aurora,
    grain and the luminous edge. Frame geometry remains owned by the board. */
 .p-card,
-.frame {
+.frame:not(.frame--inline) {
   position: relative;
   background-color: var(--p-content-background) !important;
   background-image: var(--uv-card-opaque) !important;
@@ -183,7 +185,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 
 @supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
   .p-card,
-  .frame:where(:not(.frame--emphasis-quiet):not([data-emphasis="quiet"])) {
+  .frame:where(:not(.frame--inline):not(.frame--emphasis-quiet):not([data-emphasis="quiet"])) {
     background-color: transparent !important;
     background-image: var(--uv-card-glass) !important;
     -webkit-backdrop-filter: blur(18px);
@@ -264,6 +266,16 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   box-shadow: none !important;
   backdrop-filter: none;
 }
+.board__controls .frame--inline {
+  border-radius: 0 !important;
+  overflow: visible;
+}
+.dash-kpi:not(.dash-kpi--hero):not(.dash-kpi--compact) .dash-kpi__value {
+  font-size: 48px;
+}
+.dash-kpi--hero .dash-kpi__caption { font-size: 24px; line-height: 1.4; }
+.dash-kpi--hero .dash-kpi__details { grid-template-columns: minmax(0, 1fr); }
+.dash-kpi--hero .dash-kpi__details dd { font-size: 30px; line-height: 1.2; }
 .dash-chart__title,
 .dash-echarts__title,
 .dash-table__caption { font: 600 15px/1.3 var(--uv-font-ui); }
@@ -316,12 +328,11 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-chart,
 .dash-stats { padding-inline: 0; }
 /* A local plot viewport preserves readable time spacing. The context text names
-   the horizontal action; the visible scrollbar and inset edge mark its extent.
+   the horizontal action; the scrollbar and module's overflow cue mark its extent.
    The ring and the board itself keep their normal widths. */
 .frame[data-tile-id="daily"],
 .frame[data-tile-id="weekly"] {
   --uv-time-plot-min: 500px;
-  --uv-time-plot-edge: inset -3px 0 0 var(--uv-border);
 }
 .dash-chart__plot {
   overflow-x: auto;
@@ -330,22 +341,25 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   scrollbar-color: var(--uv-accent) var(--uv-content);
 }
 wippy-echarts.dash-chart__canvas { min-inline-size: var(--uv-time-plot-min, 0px); }
-.dash-chart__plot:has(wippy-echarts) {
-  box-shadow: var(--uv-time-plot-edge, none);
-}
-/* Facade CSS reaches Markdown's content root, whose local body rule otherwise
-   supplies a system font. Frame sizing stays with the board. */
-.markdown-container { font-family: var(--uv-font-ui); font-size: 14px; }
+/* The supported Markdown stylesheet must carry this consumer rule. Inherited
+   tokens set its 14px body role even across the nested shadow boundary. */
+.markdown-container,
+.markdown-container p { font-family: var(--uv-font-ui); font-size: 14px; }
 @media (max-width: 768px) {
   .board__header { padding-inline: 22px; }
   .board__heading { flex-basis: 100%; }
   .board__header-meta { text-align: start; }
 }
 @media (max-width: 450px) {
-  .board__header { padding: 20px 22px; }
+  .board__header { padding: 16px 22px; gap: 12px; }
+  .board__eyebrow { margin-block-end: 4px; }
+  .board__subtitle { margin-block-start: 6px; }
+  .board__header-meta { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; text-align: start; }
+  .board__badge { flex: 0 0 auto; padding: 4px 8px; }
+  .board__badge-note { margin-block-start: 0; }
   .board__title { font-size: 28px; }
   .board__controls { inline-size: 100%; }
-  .board__control { flex: 1 1 100%; }
+  .board__control { flex: 1 1 14rem; }
 }
 
 /* State covers must remain opaque; retained chart content cannot show through
@@ -411,7 +425,7 @@ wippy-echarts.dash-chart__canvas { min-inline-size: var(--uv-time-plot-min, 0px)
 
 @media (prefers-reduced-transparency: reduce) {
   .p-card,
-  .frame {
+  .frame:not(.frame--inline) {
     background-color: var(--p-content-background) !important;
     background-image: var(--uv-card-opaque) !important;
     -webkit-backdrop-filter: none;

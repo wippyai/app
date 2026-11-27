@@ -5,6 +5,13 @@ import path from 'node:path'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const target = path.join(root, '.local', 'tmp', 'tmp-ultraviolet-tests')
+// Use the active local module when present, otherwise its installed sources.
+const workspace = await readFile(path.join(root, '.wippy.workspace.yaml'), 'utf8').catch(error => {
+  if (error.code === 'ENOENT') return ''
+  throw error
+})
+const replacement = workspace.match(/^\s*wippy\/dashboards:\s*["']?([^\r\n"'#]+)["']?\s*$/m)?.[1]?.trim()
+const moduleRoot = process.env.DASHBOARDS_DIR || replacement || path.join(root, '.wippy', 'vendor', 'wippy', 'dashboards')
 const files = [
   ['test/demo_ultraviolet/wippy.lock', 'wippy.lock'],
   ['test/demo_ultraviolet/_index.yaml', 'src/tests/_index.yaml'],
@@ -15,12 +22,19 @@ const files = [
   ['test/demo_ultraviolet/publish_stub.lua', 'src/tests/publish_stub.lua'],
   ...['seed.lua', 'dataset.lua', 'points.lua', '_index.yaml'].map(name =>
     [`src/demo_ultraviolet/${name}`, `src/demo_ultraviolet/${name}`]),
+  ...['board.lua', 'claims.lua', 'shape.lua', 'frame.lua', 'check/util.lua', 'check/layout.lua'].map(name =>
+    [path.join(moduleRoot, 'src', name), `src/module/${name}`]),
+  [path.join(moduleRoot, 'src/components/_index.yaml'), 'src/components/_index.yaml'],
 ]
-for (const [source, destination] of files) {
+// Read every prerequisite before writing the harness.
+const inputs = await Promise.all(files.map(async ([source, destination]) => {
+  const input = path.resolve(root, source)
+  return { input, destination, bytes: await readFile(input) }
+}))
+for (const { input, destination, bytes } of inputs) {
   const output = path.join(target, destination)
   await mkdir(path.dirname(output), { recursive: true })
-  await copyFile(path.join(root, source), output)
-  const [original, copied] = await Promise.all([readFile(path.join(root, source)), readFile(output)])
-  if (!original.equals(copied)) throw new Error(`Test harness copy differs: ${destination}`)
+  await copyFile(input, output)
+  if (!bytes.equals(await readFile(output))) throw new Error(`Test harness copy differs: ${destination}`)
 }
 console.log(`Prepared ${files.length} byte-verified inputs in .local/tmp/tmp-ultraviolet-tests`)

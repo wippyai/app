@@ -35,6 +35,8 @@ entries:
   - { <<: *reader, name: read_model_options, method: model_options }
   - { <<: *reader, name: read_models, method: models }
   - { <<: *reader, name: read_token_kinds, method: token_kinds }
+  - { <<: *reader, name: read_token_counts, method: token_counts }
+  - { <<: *reader, name: read_report_context, method: report_context }
   - { <<: *reader, name: read_adoption, method: adoption }
   - { <<: *reader, name: read_apps, method: apps }
   - { <<: *reader, name: read_latency, method: latency }
@@ -249,6 +251,23 @@ entries:
       example:
         args: {}
         data: { schema: wippy.dashboard_frame/v1, fields: *adoption_fields, rows: [[384, 480]] }
+  - name: token_counts
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo exact token counts
+      description: Four disjoint token names and exact counts plus their total. Follows Model; no rounded selected-model counts.
+      func: demo.ultraviolet:read_token_counts
+      example: { args: {}, data: { text: "Prompt 1.2B\nCompletion 480M\nCache read 720M\nCache write 80M\nTotal 2.48B tokens." } }
+  - name: report_context
+    kind: registry.entry
+    meta:
+      <<: *point
+      title: Demo fixture and refresh context
+      description: Report-level fixed fixture end date, refresh meaning and pointer to methodology. Synthetic data only.
+      func: demo.ultraviolet:read_report_context
+      args_schema: *no_args
+      example: { args: {}, data: { text: "Fixture ends 25 Nov 2026 (UTC). Read times indicate refresh, not new observations." } }
   - name: apps
     kind: registry.entry
     meta:
@@ -290,10 +309,10 @@ entries:
     meta:
       <<: *point
       title: Demo data notes
-      description: Synthetic seat adoption source, complete weekly coverage, illustrative rollout, model filter scope and fixture end date.
+      description: Labelled methodology for equal periods, complete weekly coverage, model filter scope, disjoint token kinds and synthetic scenario cost source.
       func: demo.ultraviolet:read_supporting
       args_schema: *no_args
-      example: { args: {}, data: { text: "## About this demo data\n\nSeat adoption uses synthetic memberships: 384 active of 480 licensed seats (80%), All models." } }
+      example: { args: {}, data: { text: "### Methodology and source\n\nGrowth compares equal 90-day totals. Token kinds are disjoint. Source: demo-ultraviolet-v1." } }
   - name: scope_notes
     kind: registry.entry
     meta:

@@ -7,6 +7,8 @@ local build = require("build")
 local specs = require("specs")
 local publish = require("publish")
 local json = require("json")
+local check_layout = require("check_layout")
+local claims = require("claims")
 
 local function equal(a, b, context)
     assert(a == b, (context or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a))
@@ -190,7 +192,7 @@ local function main()
         local result, err = views.totals({ args = { model = "unknown" } })
         equal(result, nil); assert(err)
     end)
-    case("page uses eight synthetic bindings and complete layouts excluding header controls", function()
+    case("page uses ten synthetic bindings and complete layouts excluding header controls", function()
         local spec = ultraviolet.spec()
         equal(spec.id, "demo_ultraviolet")
         equal(spec.title, "Usage growth in 90 days")
@@ -199,9 +201,9 @@ local function main()
             assert(binding.ref:match("^demo%.ultraviolet:"))
             ids[#ids + 1] = binding.ref
         end
-        equal(#ids, 8, "page-local point budget")
+        equal(#ids, 10, "page-local point budget")
         table.sort(ids)
-        io.print("Point ids (8 of 12): " .. table.concat(ids, ", "))
+        io.print("Point ids (10 of 12): " .. table.concat(ids, ", "))
         equal(spec.data.apps, nil); equal(spec.tiles.apps, nil)
         equal(spec.data.latency, nil); equal(spec.data.scope_notes, nil)
         equal(spec.tiles.scope_notes, nil)
@@ -211,7 +213,7 @@ local function main()
             assert(allowed[tile.type]); tile_list[#tile_list + 1] = id .. "=" .. tile.type
         end
         table.sort(tile_list)
-        equal(#tile_list, 11)
+        equal(#tile_list, 13)
         io.print("Tiles: " .. table.concat(tile_list, ", "))
         for _, layout in pairs(spec.layout.layouts) do
             local seen = {}
@@ -245,7 +247,8 @@ local function main()
         equal(s.tiles.growth.details[2].field, "selected_calls")
         equal(s.tiles.spend.fields.previous, "prior_estimated_usd")
         equal(s.tiles.sessions.fields.previous, "prior_sessions")
-        equal(s.tiles.spend.options.unit, " USD"); equal(s.tiles.sessions.options.unit, " sessions")
+        equal(s.tiles.spend.options.unit, " USD"); equal(s.tiles.sessions.options.unit, nil)
+        equal(s.tiles.sessions.options.caption, nil)
         equal(s.tiles.growth.options.details, s.tiles.growth.details)
         for _, id in ipairs({ "growth", "spend", "sessions", "stats" }) do
             equal(s.tiles[id].data.main, "summary")
@@ -258,7 +261,12 @@ local function main()
         equal(s.tiles.adoption_rate, nil)
         for _, id in ipairs({ "daily", "weekly", "adoption" }) do equal(s.tiles[id].type, "chart.echarts") end
         equal(s.tiles.daily.options.kind, "area"); equal(s.tiles.daily.options.glow, true)
-        equal(s.tiles.daily.options.missing, "zero"); equal(s.tiles.weekly.options.missing, "zero")
+        equal(s.tiles.daily.options.missing, "zero"); equal(s.tiles.weekly.options.missing, "observed")
+        equal(s.tiles.weekly.options.grain, "week")
+        equal(#s.tiles.daily.options.annotations, 1)
+        equal(s.tiles.daily.options.annotations[1].x, "2026-10-15")
+        equal(s.tiles.daily.options.annotations[1].label, "Support rollout")
+        equal(s.tiles.tokens.type, "chart"); equal(s.tiles.tokens.options.kind, "doughnut")
         equal(s.tiles.weekly.options.kind, "stacked_area"); equal(s.tiles.weekly.fields.series, "model")
         equal(s.tiles.adoption.options.kind, "ring"); equal(s.tiles.adoption.options.missing, nil)
         equal(s.tiles.adoption.fields.value, "value"); equal(s.tiles.adoption.fields.total, "total")
@@ -269,28 +277,31 @@ local function main()
         equal(#choices, 6)
         for _, choice in ipairs(choices) do assert(choice[1] ~= "", "duplicate component reset option") end
         local notes = views.supporting().text
-        for _, phrase in ipairs({ "### Methodology and source", "Synthetic memberships", "384 active of 480",
-            "80%", "31 Aug to 22 Nov 2026", "12 full Monday to Sunday weeks", "15 Oct",
-            "does not establish a cause", "latency stay All models", "25 Nov 2026 (UTC)", "32.3%" }) do
+        for _, phrase in ipairs({ "### Methodology and source", "31 Aug to 22 Nov 2026", "12 full weeks",
+            "latency stay All models", "Token kinds are disjoint", "demo-ultraviolet-v1" }) do
             assert(notes:find(phrase, 1, true), "missing note: " .. phrase)
         end
+        assert(views.report_context().text:find("25 Nov 2026 (UTC)", 1, true))
+        assert(views.report_context().text:find("Read times indicate refresh", 1, true))
+        assert(views.daily_context().text:find("illustrative timing, not evidence of a cause", 1, true))
     end)
     case("responsive narrative rail and analysis order cover 1440, 768, 390 and 334 boards", function()
         local s = ultraviolet.spec()
         local desktop = s.layout.layouts.lg.children
         equal(desktop[1].direction, "horizontal")
-        equal(desktop[1].children[1].panel, "growth"); equal(desktop[1].children[1].size, "4fr")
+        equal(desktop[1].children[1].children[1].panel, "growth"); equal(desktop[1].children[1].size, "3fr")
         local analysis = desktop[1].children[2]
-        equal(analysis.size, "8fr"); equal(analysis.children[1].panel, "daily")
+        equal(analysis.size, "9fr"); equal(analysis.children[1].panel, "daily")
         equal(analysis.children[3].children[1].panel, "weekly")
         equal(analysis.children[3].children[2].panel, "adoption")
         equal(analysis.children[4].children[1].panel, "spend")
         equal(analysis.children[4].children[2].panel, "sessions")
-        equal(analysis.children[4].children[3].panel, "tokens")
+        equal(analysis.children[4].children[3].children[1].panel, "tokens")
         for _, width in ipairs({ 1440, 1140, 768, 700, 390, 334 }) do
             local key = width >= s.layout.breakpoints.lg and "lg" or width >= s.layout.breakpoints.md and "md" or "default"
             local children = s.layout.layouts[key].children
-            equal(children[#children - 1].panel, "stats")
+            equal(children[#children - 2].panel, "stats")
+            equal(children[#children - 1].panel, "report_context")
             equal(children[#children].panel, "supporting")
             if width < s.layout.breakpoints.lg then
                 equal(children[1].panel, "growth"); equal(children[2].panel, "daily")
@@ -299,11 +310,57 @@ local function main()
                 assert(tonumber(children[1].size:match("(%d+)")) - 68 >= 360, "hero content height below the new claim")
                 assert(tonumber(children[5].size:match("(%d+)")) - 68 >= 240, "ring needs space for centre and denominator")
             else
-                assert(width / 3 - 44 >= 240, "desktop rail below hero minimum")
+                assert(width / 4 - 44 >= 240, "desktop rail below hero minimum")
                 assert(tonumber(analysis.children[3].size:match("(%d+)")) - 68 >= 240,
                     "desktop ring needs space for centre and denominator")
             end
         end
+    end)
+    case("real module size claims produce no slot_too_small warnings", function()
+        local s = ultraviolet.spec()
+        -- Publication adds the current frame contract before checking a spec.
+        s.frame_version = 2
+        local scan = claims.scan()
+        for _, diagnostic in ipairs(scan.diagnostics or {}) do io.eprint(json.encode(diagnostic)) end
+        local missing_claims = {}
+        for _, tile in pairs(s.tiles) do
+            if not claims.find(scan, tile.type) then missing_claims[tile.type] = true end
+        end
+        local warnings = check_layout.warnings(s)
+        for _, warning in ipairs(warnings) do
+            io.eprint(json.encode(warning))
+        end
+        for _, sample in ipairs({ { 1440, 1204 }, { 768, 756 }, { 390, 378 } }) do
+            local viewport, width = sample[1], sample[2]
+            local key = width >= s.layout.breakpoints.lg and "lg" or width >= s.layout.breakpoints.md and "md" or "default"
+            local slots = check_layout.resolve(s.layout.layouts[key], width)
+            local spans = {}
+            for id, dimensions in pairs(slots) do
+                spans[#spans + 1] = id .. "=" .. dimensions.width .. "x" .. dimensions.height
+            end
+            table.sort(spans)
+            io.print("Viewport " .. viewport .. " / board " .. width .. " (" .. key .. "): " .. table.concat(spans, ", "))
+        end
+        assert(next(missing_claims) == nil, "missing real claim " .. tostring(next(missing_claims)))
+        equal(#warnings, 0, "actual module layout warnings")
+    end)
+    case("visible token names and exact counts reconcile for all models and each model", function()
+        equal(views.token_counts().text, "Prompt 1.2B\nCompletion 480M\nCache read 720M\nCache write 80M\nTotal 2.48B tokens.")
+        for _, model in ipairs(f.models) do
+            local input = { args = { model = model.id } }
+            local text = views.token_counts(input).text
+            local function reading(label)
+                local value, unit = text:match(label .. " ([%d,%.]+)([BM]?)")
+                assert(value, "missing token count " .. label)
+                return tonumber((value:gsub(",", ""))) * (unit == "B" and 1000000000 or unit == "M" and 1000000 or 1)
+            end
+            for _, kind in ipairs(views.token_kinds(input).rows) do
+                equal(reading(kind[1]), kind[2], "exact token kind " .. kind[1])
+            end
+            equal(reading("Total"), model.tokens, "exact token total")
+        end
+        local value, err = views.token_counts({ args = { model = "unknown" } })
+        equal(value, nil); assert(err)
     end)
     case("shared summary reconciles with every model and keeps global measures explicit", function()
         local base = views.summary()
@@ -330,7 +387,7 @@ local function main()
                 "adoption_percent", "successes", "errors", "rejections", "p50_seconds", "p95_seconds" }) do
                 equal(s[field], base[field], "All-model field " .. field)
             end
-            assert(views.daily_context(input).text:find("90 / 90 active days / " .. model.label, 1, true))
+            assert(views.daily_context(input).text:find("90/90 active days / " .. model.label, 1, true))
             local kinds = views.token_kinds(input).rows
             equal(s.cache_share_percent, math.floor((kinds[3][2] + kinds[4][2]) / s.tokens * 1000 + 0.5) / 10)
             selected, prior = selected + s.selected_calls, prior + s.prior_calls
@@ -477,6 +534,11 @@ local function main()
         refused(function(s) s.tiles.daily.options.label = 42 end)
         refused(function(s) s.tiles.daily.options.glow = "true" end)
         refused(function(s) s.tiles.weekly.options.missing = "interpolate" end)
+        refused(function(s) s.tiles.weekly.options.grain = "year" end)
+        refused(function(s) s.tiles.daily.options.annotations = "bad" end)
+        refused(function(s) s.tiles.daily.options.annotations = { { x = {}, label = "Support rollout" } } end)
+        refused(function(s) s.tiles.daily.options.annotations = { { x = "2026-10-15", label = "" } } end)
+        refused(function(s) s.tiles.daily.options.annotations = { { x = "2026-10-15", label = "Support rollout", formatter = "bad" } } end)
         refused(function(s) s.tiles.adoption.options.caption = 80 end)
         refused(function(s) s.tiles.adoption.fields.total = nil end, "format_mismatch")
         refused(function(s) s.tiles.daily.fields.x = nil end, "format_mismatch")

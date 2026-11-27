@@ -18,9 +18,9 @@ end
 function M.spec()
     local data = {}
     local filtered = { summary = true, daily_calls = true, weekly_calls_by_model = true,
-        token_kinds = true, daily_context = true }
+        token_kinds = true, token_counts = true, daily_context = true }
     for _, name in ipairs({ "summary", "daily_calls", "weekly_calls_by_model", "model_options",
-        "adoption", "token_kinds", "daily_context", "supporting" }) do
+        "adoption", "token_kinds", "token_counts", "daily_context", "supporting", "report_context" }) do
         data[name] = { kind = "function", ref = "demo.ultraviolet:" .. name,
             args = filtered[name] and { model = { ["$param"] = "model" },
                 start_date = "2026-08-28", end_date = "2026-11-25" } or nil }
@@ -30,16 +30,18 @@ function M.spec()
         growth = kpi("growth_percent", { label = "90-day call growth", eyebrow = "90-day growth",
             unit = "%", signed = true, size = "hero", caption = "AI use is expanding." },
             nil, {
-                { field = "prior_calls", label = "Prior 90 days / 30 May to 27 Aug 2026" },
-                { field = "selected_calls", label = "Selected 90 days / 28 Aug to 25 Nov 2026" },
+                { field = "prior_calls", label = "Prior / 30 May to 27 Aug" },
+                { field = "selected_calls", label = "Selected / 28 Aug to 25 Nov" },
             }),
         daily = { type = "chart.echarts", data = { main = "daily_calls" },
             fields = { x = "day", y = { "calls" } },
-            options = { kind = "area", glow = true, missing = "zero", label = "Every day of demand / calls per day" } },
+            options = { kind = "area", glow = true, missing = "zero", label = "Every day of demand / calls per day",
+                annotations = { { x = "2026-10-15", label = "Support rollout" } } } },
         daily_context = { type = "text", data = { main = "daily_context" }, emphasis = "quiet" },
         weekly = { type = "chart.echarts", data = { main = "weekly_calls_by_model" },
             fields = { x = "week", y = { "calls" }, series = "model" },
-            options = { kind = "stacked_area", missing = "zero", label = "Calls per week by model / 12 complete weeks" } },
+            options = { kind = "stacked_area", missing = "observed", grain = "week",
+                label = "Calls per week by model / 12 complete weeks" } },
         adoption = { type = "chart.echarts", data = { main = "adoption" },
             fields = { value = "value", total = "total" },
             options = { kind = "ring", label = "Seat adoption / All models", caption = "seats active",
@@ -51,12 +53,14 @@ function M.spec()
                 { field = "cost_per_thousand", label = "Cost / 1,000 calls", prefix = "$", unit = " USD" },
                 { field = "prior_cost_per_thousand", label = "Prior cost / 1,000 calls", prefix = "$", unit = " USD" },
             }),
-        sessions = kpi("sessions", { label = "Sessions / All models", unit = " sessions", good_direction = "up",
-            baseline_label = "Prior 90 days / All models", caption = "People using AI across the workspace." },
+        sessions = kpi("sessions", { label = "Sessions / All models", good_direction = "up",
+            baseline_label = "Prior 90 days" },
             "prior_sessions", {
-                { field = "weekly_active_users", label = "Weekly active users / All models", unit = " people" },
+                { field = "weekly_active_users", label = "Weekly active users", unit = " people" },
             }),
-        tokens = chart("token_kinds", "bar", "kind", "tokens", "Tokens by kind / disjoint counts"),
+        tokens = chart("token_kinds", "doughnut", "kind", "tokens", "Token mix / disjoint kinds"),
+        token_counts = { type = "text", data = { main = "token_counts" }, emphasis = "quiet",
+            options = { label = "Exact token counts" } },
         stats = { type = "stats", data = { main = "summary" }, emphasis = "quiet", options = { items = {
             { field = "sessions", label = "Sessions / All models" },
             { field = "active_users", label = "Active users / All models" },
@@ -67,20 +71,25 @@ function M.spec()
             { field = "cache_share_percent", label = "Cache read + write", unit = "%" },
             { field = "tokens_billions", label = "Total tokens", unit = "B" },
         } } },
-        supporting = { type = "text", data = { main = "supporting" }, emphasis = "quiet" },
+        supporting = { type = "text", data = { main = "supporting" }, emphasis = "quiet",
+            options = { label = "Methodology and source" } },
+        report_context = { type = "text", data = { main = "report_context" }, emphasis = "quiet",
+            options = { label = "Report context" } },
     }
     tiles.growth.emphasis, tiles.daily.emphasis = "quiet", "hero"
     -- The narrative spans the full desktop analysis. Header controls are outside the trees.
     local analysis = column({
-        slot("daily", "370px"), slot("daily_context", "140px"),
+        slot("daily", "370px"), slot("daily_context", "164px"),
         row("370px", { slot("weekly", "2fr"), slot("adoption", "1fr") }),
-        row("520px", { slot("spend", "1fr"), slot("sessions", "1fr"), slot("tokens", "1fr") }),
-    }, "8fr")
+        row("460px", { slot("spend", "1fr"), slot("sessions", "1fr"),
+            column({ slot("tokens", "252px"), slot("token_counts", "208px") }, "1fr") }),
+    }, "9fr")
     local function stacked(hero_height, stats_height, notes_height)
-        return column({ slot("growth", hero_height), slot("daily", "370px"), slot("daily_context", "180px"),
-            slot("weekly", "390px"), slot("adoption", "340px"),
-            slot("spend", "520px"), slot("sessions", "300px"),
-            slot("tokens", "320px"), slot("stats", stats_height), slot("supporting", notes_height) })
+        return column({ slot("growth", hero_height), slot("daily", "370px"), slot("daily_context", "204px"),
+            slot("weekly", "390px"), slot("adoption", "320px"),
+            slot("spend", "380px"), slot("sessions", "264px"),
+            slot("tokens", "252px"), slot("token_counts", "208px"), slot("stats", stats_height),
+            slot("report_context", "180px"), slot("supporting", notes_height) })
     end
     return {
         spec = "wippy.dashboard_page/v1", publish = true,
@@ -95,10 +104,10 @@ function M.spec()
         layout = {
             breakpoints = { md = 700, lg = 1140 },
             layouts = {
-                default = stacked("540px", "380px", "540px"),
-                md = stacked("500px", "220px", "300px"),
-                lg = column({ row("1400px", { slot("growth", "4fr"), analysis }),
-                    slot("stats", "220px"), slot("supporting", "240px") }),
+                default = stacked("428px", "340px", "380px"),
+                md = stacked("428px", "220px", "260px"),
+                lg = column({ row("1364px", { column({ slot("growth", "428px") }, "3fr"), analysis }),
+                    slot("stats", "180px"), slot("report_context", "164px"), slot("supporting", "240px") }),
             },
         },
     }
