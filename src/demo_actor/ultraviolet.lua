@@ -56,6 +56,9 @@ function M.spec()
             baseline_label = "Prior 90 days" },
             "prior_sessions", {
                 { field = "weekly_active_users", label = "Weekly active users", unit = " people" },
+                { field = "active_users", label = "People using AI", unit = " people" },
+                { field = "adoption_percent", label = "Share of licensed seats", unit = "%" },
+                { field = "licensed_seats", label = "Licensed seats", unit = " seats" },
             }),
         tokens = chart("token_kinds", "doughnut", "kind", "tokens", "Token mix"),
         stats = { type = "stats", data = { main = "summary" }, emphasis = "quiet", options = { columns = 8, items = {
@@ -73,33 +76,29 @@ function M.spec()
     }
     tiles.growth.emphasis, tiles.daily.emphasis, tiles.tokens.emphasis = "quiet", "hero", "quiet"
     tiles.tokens.options.size, tiles.tokens.options.unit = "values", " tokens"
-    -- The narrative spans the full desktop analysis. Header controls are outside the trees.
+    -- The narrative ends with the plots. Support cards share the full board row.
     local analysis = column({
         slot("daily", "388px"),
         row("388px", { slot("weekly", "1fr"), slot("adoption", "284px") }),
-        row("428px", { column({ slot("spend", "376px") }, "1fr"),
-            column({ slot("sessions", "268px") }, "1fr"),
-            slot("tokens", "1fr") }),
     }, "1fr")
-    -- Both support columns end at 736 px, with every tile at its claimed size.
-    local support_pair = row("736px", {
-        column({ slot("tokens", "428px"), slot("sessions", "268px") }, "1fr"),
-        column({ slot("spend", "348px"), slot("adoption", "388px") }, "1fr"),
+    local support_row = row("444px", { slot("spend", "1fr"), slot("sessions", "1fr"), slot("tokens", "1fr") })
+    local support_pair = column({
+        row("444px", { slot("spend", "1fr"), slot("tokens", "1fr") }),
+        row("444px", { slot("sessions", "1fr"), slot("adoption", "1fr") }),
     })
-    local laptop_analysis = column({ analysis.children[1], slot("weekly", "388px"),
-        support_pair }, "1fr")
-    local function desktop(body, height)
-        return column({ row(height, { column({ slot("growth", "424px"),
-            slot("supporting", "340px") }, "292px"), body }), slot("stats", "164px") })
+    local laptop_analysis = column({ analysis.children[1], slot("weekly", "388px") }, "1fr")
+    local function desktop(body, support)
+        return column({ row("776px", { column({ slot("growth", "424px"),
+            slot("supporting", "340px") }, "292px"), body }), support, slot("stats", "164px") })
     end
-    -- At 1000 px the rail and two 354 px support slots still satisfy every
+    -- At 1000 px the rail and two 500 px support slots still satisfy every
     -- claim. Weekly spans the analysis instead of sharing a row with adoption.
-    local tablet = column({ row("348px", { column({ slot("growth", "348px") }, "1fr"), column({ slot("supporting", "292px") }, "1fr") }),
+    local tablet = column({ row("348px", { slot("growth", "1fr"), column({ slot("supporting", "316px") }, "1fr") }),
         analysis.children[1], slot("weekly", "388px"), support_pair,
         slot("stats", "220px") })
     local phone = column({ slot("growth", "428px"), analysis.children[1],
         slot("weekly", "388px"), slot("adoption", "388px"),
-        slot("spend", "348px"), slot("sessions", "268px"),
+        slot("spend", "348px"), slot("sessions", "444px"),
         slot("tokens", "428px"),
         slot("stats", "362px"), slot("supporting", "280px") })
     -- The board's effective minimum is 364 px. Retain the taller allocation
@@ -107,9 +106,6 @@ function M.spec()
     local compact_phone = column({ slot("growth", "348px"), analysis.children[1],
         phone.children[3], phone.children[4], phone.children[5], phone.children[6],
         phone.children[7], phone.children[8], phone.children[9] })
-    local wide_analysis = column({ analysis.children[1], analysis.children[2],
-        row("428px", { column({ slot("spend", "348px") }, "1fr"),
-            column({ slot("sessions", "268px") }, "1fr"), slot("tokens", "1fr") }) }, "1fr")
     return {
         spec = "wippy.dashboard_page/v1", publish = true,
         id = "demo_ultraviolet", title = "Usage growth in 90 days", route = "/dash/ultraviolet",
@@ -126,10 +122,10 @@ function M.spec()
                 default = phone,
                 sm = compact_phone,
                 md = tablet,
-                laptop = desktop(laptop_analysis, "1512px"),
-                lg = desktop(laptop_analysis, "1512px"),
-                xl = desktop(analysis, "1204px"),
-                xxl = desktop(wide_analysis, "1204px"),
+                laptop = desktop(laptop_analysis, support_pair),
+                lg = desktop(laptop_analysis, support_pair),
+                xl = desktop(analysis, support_row),
+                xxl = desktop(analysis, support_row),
             },
         },
     }

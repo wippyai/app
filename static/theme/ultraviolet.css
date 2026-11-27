@@ -203,6 +203,10 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   font-size: min(44cqi, var(--dash-kpi-hero-size, 112px), var(--dash-kpi-hero-limit, 90px));
 }
 .dash-kpi.dash-kpi--support .dash-kpi__value { font-size: 48px; }
+/* The board supplies these only to the Ultraviolet support frames. */
+.dash-kpi--support { gap: var(--uv-support-gap, 4px); }
+.dash-kpi--support .dash-kpi__details { grid-template-columns: var(--uv-support-columns, repeat(2, minmax(0, 1fr))); }
+.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="sessions"] { --uv-support-columns: minmax(0, 1fr); }
 .dash-kpi--hero .dash-kpi__value--none,
 .dash-kpi.dash-kpi--support .dash-kpi__value--none { font-size: 20px; }
 .dash-kpi--hero .dash-kpi__caption { font-size: 24px; line-height: 1.4; }
@@ -217,7 +221,7 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 .dash-kpi__details dt,
 .dash-stats dt { font: 400 12px/1.4 var(--uv-font-ui); }
 /* Short notes align with chart content without a second renderer inset. */
-.dash-text { display: flow-root; padding: 0; }
+.dash-text { display: flow-root; padding: var(--uv-note-inset, 0) 0 0; }
 .p-select-label,
 .p-select-dropdown,
 .p-select-overlay,
@@ -290,9 +294,14 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   backdrop-filter: none !important;
 }
 .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"]::before { display: none; }
-@container board (min-width: 1000px) {
-  /* Reuse the quiet rail's frame spacing for the adjacent source note. */
-  .board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="supporting"] .frame { translate: 0 -76px; }
+@container board (min-width: 700px) {
+  .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="spend"] {
+    --uv-support-columns: minmax(0, 1fr);
+    --uv-support-gap: 10px;
+  }
+}
+@container board (min-width: 700px) and (max-width: 999px) {
+  .board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="supporting"] { --uv-note-inset: 8px; }
 }
 /* Narrow time plots scroll inside the module's own chart viewport, which adds
    the scrollbar and its cue only when the plot does not fit. Colour that bar. */

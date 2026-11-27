@@ -252,6 +252,10 @@ local function main()
         equal(s.tiles.sessions.fields.previous, "prior_sessions")
         equal(s.tiles.spend.options.unit, " USD"); equal(s.tiles.sessions.options.unit, nil)
         equal(s.tiles.sessions.options.caption, nil)
+        equal(s.tiles.sessions.options.label, "Sessions / All models")
+        for i, field in ipairs({ "weekly_active_users", "active_users", "adoption_percent", "licensed_seats" }) do
+            equal(s.tiles.sessions.details[i].field, field)
+        end
         equal(s.tiles.growth.options.details, s.tiles.growth.details)
         for _, id in ipairs({ "growth", "spend", "sessions", "stats" }) do
             equal(s.tiles[id].data.main, "summary")
@@ -304,9 +308,9 @@ local function main()
         equal(analysis.size, "1fr"); equal(analysis.children[1].panel, "daily")
         equal(analysis.children[2].children[1].panel, "weekly")
         equal(analysis.children[2].children[2].panel, "adoption")
-        equal(analysis.children[3].children[1].children[1].panel, "spend")
-        equal(analysis.children[3].children[2].children[1].panel, "sessions")
-        equal(analysis.children[3].children[3].panel, "tokens")
+        equal(desktop[2].children[1].panel, "spend")
+        equal(desktop[2].children[2].panel, "sessions")
+        equal(desktop[2].children[3].panel, "tokens")
         equal(s.tiles.token_counts, nil)
         equal(s.data.token_counts, nil)
         equal(s.tiles.tokens.options.size, "values")
@@ -320,7 +324,7 @@ local function main()
         assert(292 - 44 >= 240, "desktop rail below hero minimum")
         equal(s.layout.layouts.default.children[1].panel, "growth")
         equal(s.layout.layouts.default.children[2].panel, "daily")
-        equal(s.layout.layouts.md.children[1].children[1].children[1].panel, "growth")
+        equal(s.layout.layouts.md.children[1].children[1].panel, "growth")
         equal(s.layout.layouts.laptop.children[1].direction, "horizontal")
         equal(s.layout.layouts.laptop.children[1].children[1].children[1].panel, "growth")
         equal(s.layout.layouts.laptop.children[1].children[2].children[1].panel, "daily")
@@ -355,11 +359,10 @@ local function main()
             -- Real browser content includes padding and the facade's 48 px value.
             local spend_content = sample[1] == "xl" and 303 or 275
             assert(slots.spend.height - 68 >= spend_content, "spend must fit measured content")
-            local group = sample[1] == "xl" and tree.children[1].children[2].children[3].children[3]
-                or sample[1] == "lg" and tree.children[1].children[2].children[3].children[1].children[1]
-                or sample[1] == "laptop" and tree.children[1].children[2].children[3].children[1].children[1]
-                or sample[1] == "md" and tree.children[4].children[1].children[1] or tree.children[7]
-            equal(group.panel, "tokens")
+            if sample[1] ~= "sm" then
+                equal(slots.sessions.height, slots.tokens.height, "sessions share the token card height")
+                equal(slots.spend.height, slots.tokens.height, "support cards share one height")
+            end
             assert(slots.tokens.height - 68 >= 360, "token legend must fit the active claim")
             local function extent(node)
                 local fixed = node.size and tonumber(node.size:match("^(%d+)px$"))
@@ -458,6 +461,7 @@ local function main()
         equal(base.budget_percent, 74.5); equal(base.budget_usd, 12000)
         equal(base.tokens, 2480000000); equal(base.tokens_billions, 2.48); equal(base.cache_share_percent, 32.3)
         equal(base.adoption_percent, 80); equal(base.weekly_active_users, 312)
+        equal(base.active_users, 384); equal(base.licensed_seats, 480)
         equal(base.sessions, 84500); equal(base.prior_sessions, 68000)
         equal(sum(f.prior.days, "sessions"), base.prior_sessions)
         equal(base.success_percent, 99.2); equal(base.rejected_percent, 0.3)
@@ -470,7 +474,7 @@ local function main()
             equal(s.estimated_usd, model.cost_cents / 100)
             equal(s.growth_percent, views.growth(input).rows[1][1])
             equal(s.cost_per_thousand, math.floor(s.estimated_usd * 100000 / s.selected_calls + 0.5) / 100)
-            for _, field in ipairs({ "sessions", "prior_sessions", "active_users", "weekly_active_users",
+            for _, field in ipairs({ "sessions", "prior_sessions", "active_users", "licensed_seats", "weekly_active_users",
                 "adoption_percent", "successes", "errors", "rejections", "p50_seconds", "p95_seconds" }) do
                 equal(s[field], base[field], "All-model field " .. field)
             end
