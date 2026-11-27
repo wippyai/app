@@ -104,9 +104,9 @@ entries:
     meta:
       <<: *point
       title: Demo daily demand context
-      description: Observed active-day count for the selected model, illustrative rollout caveat and horizontal plot scroll instruction beside the daily chart.
+      description: Observed active-day count for the selected model and the illustrative rollout caveat beside the daily chart.
       func: demo.ultraviolet:read_daily_context
-      example: { args: {}, data: { text: "90/90 active days / All models. 15 Oct rollout is illustrative, not causal. Scroll time plots sideways." } }
+      example: { args: {}, data: { text: "90/90 active days / All models. 15 Oct rollout is illustrative, not causal." } }
   - name: growth_story
     kind: registry.entry
     meta:

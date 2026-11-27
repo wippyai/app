@@ -350,20 +350,11 @@ aside[aria-label="App sidebar"] .text-surface-500 {
    without another text inset or a separate panel surface. */
 .frame[data-tile-id="tokens"] { margin-block-end: 0; }
 .frame[data-tile-id="token_counts"] { margin-block-start: 0; }
-/* A local plot viewport preserves readable time spacing. The context text names
-   the horizontal action; the scrollbar and module's overflow cue mark its extent.
-   The ring and the board itself keep their normal widths. */
-.frame[data-tile-id="daily"],
-.frame[data-tile-id="weekly"] {
-  --uv-time-plot-min: 500px;
-}
-.dash-chart__plot {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: auto;
+/* Narrow time plots scroll inside the module's own chart viewport, which adds
+   the scrollbar and its cue only when the plot does not fit. Colour that bar. */
+.dash-chart__viewport--scrolls {
   scrollbar-color: var(--uv-accent) var(--uv-content);
 }
-wippy-echarts.dash-chart__canvas { min-inline-size: var(--uv-time-plot-min, 0px); }
 /* The supported Markdown stylesheet must carry this consumer rule. Inherited
    tokens set its 14px body role even across the nested shadow boundary. */
 .markdown-container,

@@ -97,8 +97,7 @@ function M.daily_context(input)
     for _, day in ipairs(fixture.selected.days) do
         if (index == 0 and day.calls or day.models[index]) > 0 then active = active + 1 end
     end
-    return record(string.format("%d/90 active days / %s. 15 Oct rollout is illustrative, not causal."
-        .. " Scroll time plots sideways.",
+    return record(string.format("%d/90 active days / %s. 15 Oct rollout is illustrative, not causal.",
         active, scope(index)))
 end
 
