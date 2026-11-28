@@ -17,6 +17,9 @@ modules:
     - name: wippy-swiss/chartjs
       version: 0.2.0
       hash: 8104a03a0148f69ea030a439c5113f58ce6c32fddb3e028704e93c0759d5d7cb
+    - name: wippy-swiss/echarts
+      version: 0.3.0
+      hash: b49095790f7d7bb9d73a69a933c1ef165d37821aa128b107f89b0b27c1b8e60a
     - name: wippy-swiss/markdown
       version: 0.1.1
       hash: 23faaf51513169a0e4b90a8d05572e666cf3c45eb27ba5ada688cf311a4852aa
@@ -33,8 +36,8 @@ modules:
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
     - name: wippy/dashboards
-      version: 0.0.3
-      hash: e141333e790d74d1f9e730c9b850b11bcb91c2ab6e6611c1cfe339be8b0ed96b
+      version: 0.0.4
+      hash: f555a70495b5a7430ebadf03f3f7f4c0c0aeb35edb7e40ce21a585b898bd5c07
     - name: wippy/dataflow
       version: 0.7.35
       hash: 5fcb01e1f5a8b379e167fbf2349bd237fa749c917c24fd54c35f01060b4953ae
