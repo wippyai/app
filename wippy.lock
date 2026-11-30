@@ -2,6 +2,9 @@ directories:
     modules: .wippy
     src: ./src
 modules:
+    - name: butschster/llm-codex
+      version: 0.1.1
+      hash: f4fd26a2d4176f0e3bc103a5e76aa9d2967b288a1118a47fdb79eb3d5c4db95c
     - name: keeper/keeper
       version: 0.5.113
       hash: a7b9455c3c83d8db0bf65da4518cc4d20aa18f070ab4916c322358717071dbd4
