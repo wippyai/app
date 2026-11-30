@@ -20,6 +20,9 @@ modules:
     - name: wippy-swiss/chartjs
       version: 0.3.0
       hash: 5631fb6f9bd7910773fe3580d7755c9a57d1293036a2683efeba9809f76679a4
+    - name: wippy-swiss/echarts
+      version: 0.3.0
+      hash: b49095790f7d7bb9d73a69a933c1ef165d37821aa128b107f89b0b27c1b8e60a
     - name: wippy-swiss/markdown
       version: 0.3.0
       hash: c1627da428b28c7110d029235224806a632130151c80a4c36968ec9b1feaca62
