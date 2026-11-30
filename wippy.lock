@@ -32,6 +32,9 @@ modules:
     - name: wippy/bootloader
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
+    - name: wippy/dashboards
+      version: 0.0.3
+      hash: e141333e790d74d1f9e730c9b850b11bcb91c2ab6e6611c1cfe339be8b0ed96b
     - name: wippy/dataflow
       version: 0.7.38
       hash: 4b3fcf712e3f275494223adfc56c7e4968b69b6e5c9e2ad69ab4dc960dce8588
