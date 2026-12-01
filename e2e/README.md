@@ -265,7 +265,7 @@ and one database.
 |---|---|---|---|---|
 | `current` | `wippy/session` from `wippy.lock` | The facade default from `wippy.lock` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15 and 19 |
 | `old-host` | The same Session | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
-| `old-session` | `wippy/session` 0.7.0, the last Session without approval, by a `--config` workspace file that replaces `wippy/session` with the `src` folder of a checkout of its `v0.7.0` tag (keep `--config .wippy.yaml` before it) | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
+| `old-session` | The published `wippy/session` 0.7.0, the last Session without approval: set its `version` in `wippy.lock` to `0.7.0` and run `wippy install --refresh wippy/session` before the launch | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
 Launch a cell from this repository, then run its specs from another shell. The
 `current` cell, for example:
@@ -284,10 +284,10 @@ pnpm test:e2e:tool-approval -- --project=chromium
 
 For `old-host`, launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
-`old-session`, launch with `WIPPY_CONFIG=<workspace.yaml that replaces wippy/session>`
-and run with `TOOL_APPROVAL_CELL=old-session`. A boot with a replacement can
-rewrite `wippy.lock`; restore it afterwards. `pnpm test:e2e:tool-approval -- --list`
-shows the tests of the three files without running them.
+`old-session`, pin `wippy/session` to 0.7.0 as the table says, launch, and run
+with `TOOL_APPROVAL_CELL=old-session`. Restore the lock afterwards
+(`git checkout -- wippy.lock`). `pnpm test:e2e:tool-approval -- --list` shows the
+tests of the three files without running them.
 
 | Scenario of EE2-2713 | Test (title starts with) | Cell |
 |---|---|---|
