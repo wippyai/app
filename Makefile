@@ -33,6 +33,8 @@ test-attention-helpers:
 #      not supported);
 #   3. the installed module in .wippy/vendor/wippy (after `wippy install`), at
 #      the version wippy.lock names.
+# `wippy artifacts materialize` writes files without the executable bit, and the
+# tiles run check-tile-source as a command, so the target sets the bit.
 WIPPY ?= wippy
 DASHBOARDS_DIR ?=
 DASHBOARDS_WAPP ?=
@@ -54,6 +56,8 @@ tile-helper:
 	test -n "$$wapp" || { echo "no wippy/dashboards .wapp: set DASHBOARDS_WAPP or DASHBOARDS_DIR, or run wippy install" >&2; exit 1; }; \
 	for t in $(TILE_HELPER_CONSUMERS); do \
 	  $(WIPPY) artifacts materialize "$$wapp" wippy.dashboards:tile_helper_fs --root frontend/web-components/$$t/.wippy; \
+	  bin=frontend/web-components/$$t/.wippy/npm/@wippy/dashboards-tile-helper/check-tile-source.mjs; \
+	  if [ -f "$$bin" ]; then chmod +x "$$bin"; fi; \
 	done
 
 # Headless TypeScript packages under frontend/packages: install, typecheck, unit tests.
