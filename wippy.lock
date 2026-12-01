@@ -3,44 +3,44 @@ directories:
     src: ./src
 modules:
     - name: keeper/keeper
-      version: 0.5.113
-      hash: a7b9455c3c83d8db0bf65da4518cc4d20aa18f070ab4916c322358717071dbd4
+      version: 0.5.123
+      hash: 07726d6cc499bcb3dc7994e24ba6cc3f9e03f03bbe53c7077f4029735e9f1253
     - name: userspace/contract
       version: 0.4.1
       hash: c154e2cc11ca94ddd368307aced96cfbbd411a58e74e46339d50b4a9befc1d65
     - name: userspace/uploads
-      version: 0.5.29
-      hash: 63f9c08500ff5a56530761da9677969b56e1b02bfbf8ff88de99ab122acf3860
+      version: 0.5.30
+      hash: e325c03933fe1a4100e8c333f6bc68dc2204b574a75b4ccf8e54eba93b96e987
     - name: userspace/users
       version: 0.1.9
       hash: b0cc8d47a557efda2c140752e0cba80a07260b2d74f0281ca3310183a52f9756
     - name: wippy-swiss/chartjs
-      version: 0.1.1
-      hash: 4082c02dbfe92206333a4e70c805bd468fea675aab7c6553b08e946db110610f
+      version: 0.3.0
+      hash: 5631fb6f9bd7910773fe3580d7755c9a57d1293036a2683efeba9809f76679a4
     - name: wippy-swiss/markdown
-      version: 0.1.1
-      hash: 23faaf51513169a0e4b90a8d05572e666cf3c45eb27ba5ada688cf311a4852aa
+      version: 0.3.0
+      hash: c1627da428b28c7110d029235224806a632130151c80a4c36968ec9b1feaca62
     - name: wippy-swiss/mermaid
-      version: 0.1.2
-      hash: 43bf8a4d29276aabece9cae4fe3a28d0ce512c5cb4544698adbfa1fbef9576b4
+      version: 0.3.0
+      hash: b2c88f2ba9b6da92f4e98f1f5bf8bdbc82c9362d4b708c6a5925773a92341013
     - name: wippy-swiss/voice
-      version: 0.1.3
-      hash: f8851bd7aa73638712e9d545a95abcea29a62ba4329c56237e1658641844b048
+      version: 0.3.0
+      hash: 728b2ddf6f26d4208cc60ff9f578dce44fe41b5a4a5caa9a19637f16fe27077f
     - name: wippy/agent
-      version: 0.5.12
-      hash: 06c8a69d8ad27f26d3c7667c5b96c165fe5bc74f4134429176ccba5be96bb082
+      version: 0.5.16
+      hash: 4b06e6b450a287433d1390bb53a090f0db3977e32eb7d6aac71b06f77027b5d0
     - name: wippy/bootloader
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
     - name: wippy/dataflow
-      version: 0.7.35
-      hash: 5fcb01e1f5a8b379e167fbf2349bd237fa749c917c24fd54c35f01060b4953ae
+      version: 0.7.39
+      hash: 6a49279f5804ced23ed37efbe9df7383fd5afa2e48506c72662e3f194f294958
     - name: wippy/facade
-      version: 0.6.52
-      hash: cf09d4e1245b77475431f87d6183a493dfb0c5ba8abe1ac88077f6c2c8d4fce8
+      version: 0.6.56
+      hash: 0837aba5f292f74865481862468c7db92d0156ce233980ad66813b9f01fbb27a
     - name: wippy/llm
-      version: 0.5.15
-      hash: 854fe7dd620354ea1db7f8d7e8781e7baf52b83b9d787690bc1452a95eb4d69f
+      version: 0.5.30
+      hash: 47ac0bc2848f98ccc0342be5fd4410c65f532f40e18c746f92455509bd195b49
     - name: wippy/migration
       version: 0.3.26
       hash: cf4848ad3f8ba8d31d944b2f3a7274bc2b7cf2888dd80f0db63b2c71a85f89c1
@@ -51,8 +51,11 @@ modules:
       version: 0.4.3
       hash: f636859979e88b23647a78fb9aa8a553799de18750b0fb5fb085cbe21542c86c
     - name: wippy/session
-      version: 0.7.0
-      hash: b2bb958fa641716c8cceebb413754942245e2937ed05bc0c49b6f55861e4ae18
+      version: 0.7.4
+      hash: 3f0b8835f33c6f7b9ea01dd053d2c670a9961a1af86d633b1450528b4579bc3e
+    - name: wippy/session-util
+      version: 0.0.1
+      hash: df4ea7121356a32bb2ca02618a2027408a337e93ab5ecb272d0e6e977f9c101d
     - name: wippy/terminal
       version: 0.4.6
       hash: aa0c92b85c0dc2c96f00119a7eaa1ced569a2ac8899514d432aef0c910e73e63
@@ -60,10 +63,10 @@ modules:
       version: 0.4.24
       hash: b118903b3a239b3cd423169c64f17d89b8b920b5fefbf79f94789cf49f9341b5
     - name: wippy/usage
-      version: 0.3.27
-      hash: 13151b16893bc035f4fc0b1aa5a9ce4628958d2c1630350891481e45e39fae33
+      version: 0.3.28
+      hash: e854354218d5481e21bca2b698877a475e1bc36fa47e345bd3a3a069ea19d7ac
     - name: wippy/views
-      version: 0.5.14
-      hash: bef6c33c26c9b098b3f2b6ddfc2602341b2d16763030051b693cba466bc6b40c
+      version: 0.5.15
+      hash: 9f7a7aa550786bc1f2b2f7a4de14c0c6f88421ca8663b7be2cd180845ed57b2d
 options:
     unpack_modules: true
