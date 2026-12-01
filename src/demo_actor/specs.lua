@@ -2,6 +2,10 @@
 -- wippy.dashboard_page/v1 spec as a Lua table. build.lua publishes them.
 -- Stages E1 and E2 add the tiles `run` and `users` to app_activity(): add the
 -- point, the tile and a slot in both layouts, and change the row 2 widths.
+-- A slot is at least the tile's minimum size claim plus the tile frame (44 px
+-- across, 68 px down). The publish answers `slot_too_small` otherwise. A table
+-- and the run timeline claim 524 px, which the 364 px default layout cannot give:
+-- they scroll inside the tile there, and those width warnings are expected.
 local M = {}
 
 local function param(name)
@@ -78,17 +82,17 @@ function M.llm_usage()
             breakpoints = { lg = 1024 },
             layouts = {
                 default = column(
-                    { "text", "120px" },
-                    { "model_picker", "140px" },
-                    { "tokens", "140px" },
-                    { "by_day", "320px" },
-                    { "by_model", "240px" }
+                    { "text", "164px" },
+                    { "model_picker", "164px" },
+                    { "tokens", "208px" },
+                    { "by_day", "388px" },
+                    { "by_model", "340px" }
                 ),
                 lg = {
                     direction = "vertical",
                     children = {
-                        row("140px", { "text", "50%" }, { "model_picker", "25%" }, { "tokens", "25%" }),
-                        row("360px", { "by_day", "60%" }, { "by_model", "40%" }),
+                        row("208px", { "text", "50%" }, { "model_picker", "25%" }, { "tokens", "25%" }),
+                        row("400px", { "by_day", "48%" }, { "by_model", "52%" }),
                     },
                 },
             },
@@ -142,9 +146,9 @@ function M.app_activity()
             breakpoints = { lg = 1024 },
             layouts = {
                 default = column(
-                    { "sessions", "140px" },
-                    { "messages", "140px" },
-                    { "sessions_by_month", "320px" },
+                    { "sessions", "208px" },
+                    { "messages", "208px" },
+                    { "sessions_by_month", "388px" },
                     { "message_types", "340px" },
                     { "run", "340px" },
                     { "users", "340px" }
@@ -152,8 +156,20 @@ function M.app_activity()
                 lg = {
                     direction = "vertical",
                     children = {
-                        row("320px", { "sessions", "25%" }, { "messages", "25%" }, { "sessions_by_month", "50%" }),
-                        row("340px", { "message_types", "33%" }, { "run", "34%" }, { "users", "33%" }),
+                        {
+                            direction = "horizontal",
+                            size = "416px",
+                            children = {
+                                {
+                                    direction = "vertical",
+                                    size = "33%",
+                                    children = { panel("sessions", "208px"), panel("messages", "208px") },
+                                },
+                                panel("sessions_by_month", "67%"),
+                            },
+                        },
+                        row("340px", { "message_types", "60%" }, { "users", "40%" }),
+                        row("340px", { "run", "100%" }),
                     },
                 },
             },
@@ -240,16 +256,16 @@ function M.llm_calls()
             breakpoints = { lg = 1024 },
             layouts = {
                 default = column(
-                    { "model_picker", "140px" },
-                    { "by_model", "320px" },
-                    { "largest", "300px" },
-                    { "per_day", "320px" }
+                    { "model_picker", "164px" },
+                    { "by_model", "388px" },
+                    { "largest", "308px" },
+                    { "per_day", "388px" }
                 ),
                 lg = {
                     direction = "vertical",
                     children = {
-                        row("140px", { "model_picker", "100%" }),
-                        row("340px", { "by_model", "50%" }, { "per_day", "50%" }),
+                        row("164px", { "model_picker", "100%" }),
+                        row("388px", { "by_model", "50%" }, { "per_day", "50%" }),
                         row("320px", { "largest", "100%" }),
                     },
                 },
