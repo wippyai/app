@@ -1377,12 +1377,13 @@ export const STOP_CONTROL_SELECTOR = 'button[aria-label="Stop generating"], butt
 export async function composerDiagnostics(page: Page): Promise<ComposerDiagnostic[]> {
   const diagnostics: ComposerDiagnostic[] = []
   for (const frame of page.frames()) {
-    const composers = frame.locator('textarea[placeholder="Type a message"]')
-    const count = await composers.count()
-    for (let index = 0; index < count; index++) {
-      const composer = composers.nth(index)
-      const visible = await composer.isVisible().catch(() => false)
-      const detail = await composer.evaluate((element, stopSelector) => {
+    // One snapshot of element handles. A pending approval changes the
+    // placeholder, and a locator read after that waits for a match that never
+    // returns. Handles never wait.
+    const handles = await frame.locator('textarea[placeholder="Type a message"]').elementHandles().catch(() => [])
+    for (const handle of handles) {
+      const visible = await handle.isVisible().catch(() => false)
+      const detail = await handle.evaluate((element, stopSelector) => {
         const root = element.closest('.chat-input')
         return {
           connected: element.isConnected,
@@ -1393,11 +1394,12 @@ export async function composerDiagnostics(page: Page): Promise<ComposerDiagnosti
         }
       }, STOP_CONTROL_SELECTOR).catch(() => undefined)
       const owner = activeSessionComposers.get(page)
-      const handle = await composer.elementHandle()
-      const isOwner = owner && handle
-        ? await owner.composer.evaluate((element, candidate) => element === candidate, handle).catch(() => false)
+      // The saved locator also matches by placeholder: read its current
+      // matches without waiting for that placeholder to return.
+      const isOwner = owner
+        ? await owner.composer.evaluateAll((elements, candidate) => elements.includes(candidate), handle).catch(() => false)
         : false
-      await handle?.dispose()
+      await handle.dispose()
       diagnostics.push({ connected: false, editable: false, frame: 'unidentified', sendVisible: false, stopVisible: false, ...detail, visible, sessionId: isOwner ? owner?.sessionId : undefined })
     }
   }

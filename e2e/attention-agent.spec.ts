@@ -1934,12 +1934,17 @@ test.describe(`Attention disabled acceptance: ${describeCell}`, () => {
     expect(pointing.data.context_attachments).toBeUndefined()
     expect(pointing.data.context_attachments_ref).toBeUndefined()
     expect(capturedHttpStageMetrics(page).filter(metric => metric.method === 'POST')).toHaveLength(0)
-    // Read-only trait authority remains bound to this Host when optional
-    // attachment and overlay capabilities are disabled.
+    // FR-028: "Attention MUST count as on only when the app's configuration
+    // sets enabled: true", so the Host sends no Attention identity. FR-024:
+    // it still declares every group, here unavailable with reason config_off.
+    const off = { available: false, reason: 'config_off' }
     expect(pointing.data.runtime_context).toEqual({
       attention: {
-        host_instance_id: expect.any(String),
-        agent_actions_enabled: false,
+        availability: {
+          surface_id: expect.any(String),
+          revision: expect.any(Number),
+          groups: { reads: off, ui_actions: off, visual_capture: off, context_control: off },
+        },
       },
     })
     await waitForSessionComposerReady(page, pointing.session_id)

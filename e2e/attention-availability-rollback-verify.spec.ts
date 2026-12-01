@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { CapturedSessionMessage } from './helpers/attention'
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { capturedCorrelatedReplies, capturedWireMessages, installAttentionWireTap, openPersistedSession, sessionMessages, startDeterministicAttentionChat } from './helpers/attention'
+import { capturedWireMessages, installAttentionWireTap, openPersistedSession, sessionMessages, sessionTurnMessages, startDeterministicAttentionChat } from './helpers/attention'
 import { boot, cell, driverInvocations, inventory, loadState } from './helpers/attention-availability'
 
 test('FR-034 Session 0.7.4 refuses new and seeded all_strict messages before any model call', async ({ page, context }, info) => {
@@ -28,16 +28,21 @@ test('FR-034 Session 0.7.4 refuses new and seeded all_strict messages before any
     }).toBe(true)
     const message = sent! as CapturedSessionMessage
     if (expectedSessionId) expect(message.session_id).toBe(expectedSessionId)
+    // Session 0.7.4 accepts the message and fails the turn at its agent step,
+    // before the model call, with a stored turn_failed row (FR-034).
+    let failure: Awaited<ReturnType<typeof sessionMessages>>[number] | undefined
     await expect.poll(async () => {
-      return (await capturedCorrelatedReplies(target)).some(row => row.request_id === message.request_id)
-    }).toBe(true)
-    const reply = (await capturedCorrelatedReplies(target)).find(row => row.request_id === message.request_id)
+      const history = await sessionMessages(target, message.session_id)
+      const user = history.find(row => row.type === 'user' && row.data === text)
+      failure = user
+        ? sessionTurnMessages(history, user.message_id, 'system').find(row => row.metadata?.system_action === 'turn_failed')
+        : undefined
+      return Boolean(failure)
+    }, { message: `${label}: the turn fails with a stored turn_failed row` }).toBe(true)
     const after = await sessionMessages(target, message.session_id)
     const modelCalls = await driverInvocations(target, message.session_id, probe)
-    evidence.push({ label, sessionId: message.session_id, requestId: message.request_id, reply, modelCalls, beforeAssistantIds: seededBefore.filter(row => row.type === 'assistant').map(row => row.message_id), afterAssistantIds: after.filter(row => row.type === 'assistant').map(row => row.message_id) })
-    expect.soft(reply?.type, label).toBe('error')
-    expect.soft(reply?.success, label).toBe(false)
-    expect.soft(reply?.code, label).toBe('tool_approval_config_invalid')
+    evidence.push({ label, sessionId: message.session_id, requestId: message.request_id, failure, modelCalls, beforeAssistantIds: seededBefore.filter(row => row.type === 'assistant').map(row => row.message_id), afterAssistantIds: after.filter(row => row.type === 'assistant').map(row => row.message_id) })
+    expect.soft(failure?.metadata?.error_code, label).toBe('tool_approval_config_invalid')
     expect.soft(after.filter(row => row.type === 'assistant').map(row => row.message_id), `${label}: no assistant row is stored`).toEqual(seededBefore.filter(row => row.type === 'assistant').map(row => row.message_id))
     expect.soft(modelCalls, `${label}: deterministic driver was not called for the refused message`).toBe(0)
   }
