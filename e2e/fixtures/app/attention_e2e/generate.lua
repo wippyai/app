@@ -938,8 +938,132 @@ local function handle_prompt_inertness(messages)
     return finish(string.format("ATTENTION_E2E_PROMPT_INERT parts=%d leaked=%s", parts, tostring(leaked)))
 end
 
+local ATTENTION_IDS = {
+    attention_find_semantic = true, attention_find_css = true, attention_get_node = true,
+    attention_get_tree = true, attention_get_geometry = true, attention_get_cursor = true,
+    attention_get_focus = true, attention_get_selection = true, attention_hit_test = true,
+    attention_context_set = true, ui_action_highlight = true, ui_action_confirm = true,
+    ui_action_select = true, ui_action_capture_visual = true,
+}
+
+local NOTE_END = "Continue with the conversation and the other tools. Earlier interface observations do not show the current interface. Do not claim to see the interface."
+
+local function inventory(messages, tools)
+    local ids, seen, note = {}, {}, false
+    for _, tool in ipairs(tools or {}) do
+        local id = tool.registry_id or ""
+        local name = string.match(id, "^wippy%.agent%.tools:(.+)$")
+        if (name and ATTENTION_IDS[name]) or id == "app.attention_e2e:asks_user_tool" then
+            if not seen[id] then table.insert(ids, id); seen[id] = true end
+        end
+    end
+    table.sort(ids)
+    -- Only system/developer prompt parts count. A quoted user message or an
+    -- earlier assistant inventory cannot make the note probe succeed.
+    for _, message in ipairs(messages) do
+        if message.role == "system" or message.role == "developer" then
+            for _, text in ipairs(content_texts(message.content)) do
+                if string.find(text, "Attention is unavailable: ", 1, true)
+                    and string.find(text, NOTE_END, 1, true) then note = true end
+            end
+        end
+    end
+    return finish("INVENTORY tools=" .. table.concat(ids, ",") .. " note=" .. (note and "yes" or "no"))
+end
+
+local function availability_probe(messages, tools, text)
+    if text == "attention inventory" then return inventory(messages, tools) end
+    if text == "attention delegate" then
+        if decode_function_result(messages) then return inventory(messages, tools) end
+        for _, tool in ipairs(tools or {}) do
+            if tool.name == "ask_availability" then
+                return finish("", { { id = next_call_id(messages, "delegate"), name = tool.name,
+                    arguments = { message = "attention two step" } } })
+            end
+        end
+        return fail("ATTENTION_E2E_TOOL_MISSING: ask_availability")
+    end
+    local name = string.match(text, "^attention call ([%w_]+)$")
+    if text == "attention two step" then name = "attention_get_cursor" end
+    if text == "attention wait confirm" then name = "ui_action_confirm" end
+    if text == "asks user tool" then name = "asks_user_tool" end
+    local private_token = string.match(text, "^upgrade private ([%w%-]+)$")
+    if private_token then name = "upgrade_private_tool" end
+    local token = string.match(text, "^upgrade uncertain ([%w%-]+)$")
+    if token then name = "upgrade_uncertain_tool" end
+    if not name then return nil end
+    local needs_root = name == "attention_find_css" or name == "attention_get_geometry" or name == "attention_get_node"
+    local results = turn_function_results(messages)
+    if needs_root and #results == 0 then
+        local call, err = tool_call(messages, tools, "wippy.agent.tools:attention_get_tree", "probe-root", { limit = 1, depth = 0 })
+        if not call then return fail(err) end
+        return finish("", { call })
+    end
+    local root = needs_root and root_ref(results[1]) or nil
+    if needs_root and #results == 1 and not root then return fail("ATTENTION_E2E_READ_ROOT_MISSING") end
+    local user_index = latest_user_index(messages) or 0
+    for index = user_index + 1, #messages do
+        if messages[index].role == "function_result" and (not needs_root or #results >= 2) then return inventory(messages, tools) end
+    end
+    local args = {}
+    if name == "attention_context_set" then args = { enabled = false }
+    elseif name == "attention_find_semantic" then args = { name = "Attention target left", limit = 1 }
+    elseif name == "attention_find_css" then args = { selector = "button", limit = 1, root = root }
+    elseif name == "attention_hit_test" then args = { x = 1, y = 1 }
+    elseif name == "attention_get_node" then args = { node_id = root.node_id, scope = root }
+    elseif name == "attention_get_geometry" then args = { node = root }
+    elseif name == "upgrade_uncertain_tool" then args = { token = token }
+    elseif name == "upgrade_private_tool" then args = { token = private_token }
+    elseif name == "ui_action_select" then
+        args = { prompt = "Choose an area", targets = {}, capture_region = true }
+    elseif name == "ui_action_confirm" or name == "ui_action_highlight"
+        or name == "ui_action_capture_visual" then
+        local snapshot, err = find_attention_context(messages)
+        if not snapshot then return fail(err) end
+        local candidate, candidate_err = primary_candidate(snapshot)
+        if not candidate then return fail(candidate_err) end
+        local target = action_target(candidate)
+        if not target then return fail("ATTENTION_E2E_ACTION_REF_MISSING") end
+        args = { prompt = "Confirm the fixture target", targets = { target }, allow_keyboard = true }
+        if name == "ui_action_capture_visual" then args.capture = { scope = "target" } end
+    end
+    local id = (name == "asks_user_tool" or string.match(name, "^upgrade_"))
+        and "app.attention_e2e:" .. name or "wippy.agent.tools:" .. name
+    local call, err = tool_call(messages, tools, id, name, args)
+    if not call then return fail(err) end
+    return finish("", { call })
+end
+
 local function handler(contract_args)
     local messages = contract_args.messages or {}
+    -- Record only explicit rollback test probes, before any provider response.
+    local probe = string.match(latest_user_text(messages), "ATTENTION_ROLLBACK_PROBE:([%w%-]+)")
+    if probe and #probe == 36 then
+        local context_repo = require("context_repo")
+        local key = "a5-rollback-model-" .. probe
+        local existing = context_repo.get(key)
+        local count = existing and tonumber(existing.data) or 0
+        local written, err
+        if existing then written, err = context_repo.update(key, tostring(count + 1))
+        else written, err = context_repo.create(key, "a5-rollback-model-call", "1") end
+        if not written then return nil, err end
+    end
+    if string.lower(latest_user_last_text(messages)) == "attention streaming" then
+        local stream = contract_args.stream
+        local content = "ATTENTION_STREAM_STARTED. ATTENTION_STREAM_FINISHED."
+        if stream and stream.reply_to then
+            local output = require("output")
+            local time = require("time")
+            local streamer, err = output.streamer(tostring(stream.reply_to), tostring(stream.topic), 1)
+            if not streamer then return nil, err end
+            if not streamer:send_content("ATTENTION_STREAM_STARTED. ") then return nil, "fixture stream send failed" end
+            time.sleep("10s")
+            if not streamer:send_content("ATTENTION_STREAM_FINISHED.") then return nil, "fixture stream send failed" end
+        end
+        return finish(content)
+    end
+    local availability = availability_probe(messages, contract_args.tools, string.lower(latest_user_last_text(messages)))
+    if availability then return availability end
     local probe_text = string.lower(latest_user_text(messages))
     if string.find(string.lower(latest_user_last_text(messages)), "attention_e2e_force_provider_error", 1, true) then
         -- A provider failure, not a model answer: the Session must end only

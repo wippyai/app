@@ -93,6 +93,88 @@ end
 
 local function define_tests()
     test.describe("attention E2E deterministic generator", function()
+        test.it("S7.1 inventories sorted offered ids and the exact current model note", function()
+            local tools = {
+                { name = "cursor", registry_id = "wippy.agent.tools:attention_get_cursor" },
+                { name = "receipt", registry_id = "wippy.agent.tools:attention_read_receipt" },
+                { name = "consent", registry_id = "app.attention_e2e:asks_user_tool" },
+                { name = "other", registry_id = "other:tool" },
+            }
+            local messages = { { role = "user", content = "attention inventory" } }
+            test.eq(generator.handler({ messages = messages, tools = tools }).result.content,
+                "INVENTORY tools=app.attention_e2e:asks_user_tool,wippy.agent.tools:attention_get_cursor note=no")
+            table.insert(messages, 1, { role = "system", content = "Attention is unavailable: reads. Continue with the conversation and the other tools. Earlier interface observations do not show the current interface. Do not claim to see the interface." })
+            test.contains(generator.handler({ messages = messages, tools = {} }).result.content, "INVENTORY tools= note=yes")
+            messages[1].role = "user"
+            test.contains(generator.handler({ messages = messages, tools = {} }).result.content, "note=no")
+        end)
+
+        test.it("S7.6 returns inventory at step two without repeating the read", function()
+            local tools = { { name = "cursor", registry_id = "wippy.agent.tools:attention_get_cursor" } }
+            local messages = { { role = "user", content = "attention two step" } }
+            local call = generator.handler({ messages = messages, tools = tools }).result.tool_calls[1]
+            test.eq(call.registry_id, tools[1].registry_id)
+            table.insert(messages, { role = "function_result", content = "unavailable" })
+            local result = generator.handler({ messages = messages, tools = {} }).result
+            test.eq(result.content, "INVENTORY tools= note=no")
+            test.eq(#result.tool_calls, 0)
+        end)
+
+        test.it("S6.1 calls each offered Attention tool once and fails for missing tools", function()
+            local names = { "attention_find_semantic", "attention_find_css", "attention_get_node",
+                "attention_get_tree", "attention_get_geometry", "attention_get_cursor", "attention_get_focus",
+                "attention_get_selection", "attention_hit_test", "attention_context_set", "ui_action_highlight",
+                "ui_action_confirm", "ui_action_select", "ui_action_capture_visual" }
+            for _, name in ipairs(names) do
+                local messages = context_message(snapshot(), "attention call " .. name)
+                local tools = { { name = name, registry_id = "wippy.agent.tools:" .. name } }
+                local needs_root = name == "attention_find_css" or name == "attention_get_geometry" or name == "attention_get_node"
+                if needs_root then
+                    table.insert(tools, { name = "tree", registry_id = "wippy.agent.tools:attention_get_tree" })
+                    local prelude = generator.handler({ messages = messages, tools = tools }).result
+                    test.eq(prelude.tool_calls[1].registry_id, "wippy.agent.tools:attention_get_tree")
+                    table.insert(messages, { role = "function_result", content = json.encode({ root = { "document", 1 }, mounts = { { "host", "host:host", 1 } } }) })
+                end
+                local result = generator.handler({ messages = messages, tools = tools }).result
+                test.eq(#result.tool_calls, 1)
+                test.eq(result.tool_calls[1].registry_id, tools[1].registry_id)
+                table.insert(messages, { role = "function_result", content = "{}" })
+                test.eq(#generator.handler({ messages = messages, tools = tools }).result.tool_calls, 0)
+                table.remove(messages)
+                test.eq(generator.handler({ messages = messages, tools = {} }).result.content,
+                    "ATTENTION_E2E_TOOL_MISSING: wippy.agent.tools:" .. name)
+            end
+        end)
+
+        test.it("E11 returns the complete stream fixture answer without a stream receiver", function()
+            local result = generator.handler({ messages = { { role = "user", content = "attention streaming" } } })
+            test.eq(result.result.content, "ATTENTION_STREAM_STARTED. ATTENTION_STREAM_FINISHED.")
+        end)
+
+        test.it("E15 delegates once and inventories after its result", function()
+            local messages = { { role = "user", content = "attention delegate" } }
+            local tools = { { name = "ask_availability" } }
+            local result = generator.handler({ messages = messages, tools = tools }).result
+            test.eq(result.tool_calls[1].name, "ask_availability")
+            test.eq(result.tool_calls[1].arguments.message, "attention two step")
+            table.insert(messages, { role = "function_result", content = "{}" })
+            test.eq(generator.handler({ messages = messages, tools = tools }).result.content, "INVENTORY tools= note=no")
+        end)
+
+        for _, phrase in ipairs({ "attention wait confirm", "asks user tool" }) do
+            test.it("S5.1 waits for the result before inventory for " .. phrase, function()
+                local id = phrase == "asks user tool" and "app.attention_e2e:asks_user_tool"
+                    or "wippy.agent.tools:ui_action_confirm"
+                local messages = context_message(snapshot(), phrase)
+                local tools = { { name = "confirm", registry_id = id } }
+                local call = generator.handler({ messages = messages, tools = tools }).result.tool_calls[1]
+                test.eq(call.registry_id, id)
+                if phrase == "asks user tool" then test.eq(next(call.arguments), nil)
+                else test.eq(#call.arguments.targets, 1) end
+                table.insert(messages, { role = "function_result", content = "{}" })
+                test.contains(generator.handler({ messages = messages, tools = tools }).result.content, "INVENTORY tools=")
+            end)
+        end
         test.it("answers from the explicit pointer candidate and complete path", function()
             local result = generator.handler({
                 messages = context_message(snapshot(), "What am I pointing at?"),

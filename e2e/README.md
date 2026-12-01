@@ -17,7 +17,7 @@ URL.
    ```
    `.env` must define `USERSPACE_USER_DEFAULT_ADMIN_EMAIL` /
    `USERSPACE_USER_DEFAULT_ADMIN_PASSWORD` — copy `.env.example` if you
-   have not already. `playwright.config.ts` loads it via `dotenv/config`.
+   have not already. `playwright.config.ts` loads it via `e2e/env.ts`.
 
 2. **Build FE bundles** into wippy's serving path (from the repo root):
    ```sh
@@ -718,11 +718,221 @@ are grouped by tools, panels, dialogs, load states, size and recovery.
 Measurements are saved before visual assertions fail. Thinking is phase 2 and
 is outside this matrix. See `e2e/helpers/call-details.ts` for output locations.
 
+## Attention availability and upgrade cells
+
+Playwright configs load `.env` through `dotenv/config`. Process environment
+values take precedence. Install the dependencies once from the Demo root. Use
+`--ignore-workspace` when this checkout sits inside another pnpm workspace:
+
+```text
+pnpm install --ignore-workspace --frozen-lockfile
+```
+
+The coordinator prepares assets with `make.bat prepare-e2e`, boots each cell,
+and supplies its URL and log path. Tests never start or stop Wippy or the Host.
+The fixtures are installed only in `.local/e2e-runtime-tmp/src/app`.
+Keep the `tool-approval-fixtures` profile for E08 and S8.3.
+
+Common runtime arguments, from `.local/e2e-runtime-tmp`, are:
+
+```text
+run -c --config <absolute Demo .wippy.yaml> --config <absolute cell workspace config>
+  --profile tool-approval-fixtures
+  -o app:gateway:addr=:8086
+  -o wippy.facade:fe_mode:default=compat
+  -o wippy.facade:render_engine:default=iframe
+  -o wippy.facade:fe_facade_url:default=http://localhost:5173
+  -o wippy.session:title_function_id:default=app.attention_e2e:title
+```
+
+The workspace config selects the Session, agent, facade and Host builds under
+test, and sets the cell's Attention value (see below). The coordinator retains the database and encryption key across each
+seed/verify pair. No test edits a database directly.
+The first config is this checkout's `.wippy.yaml`, which declares the fixture
+profile. The prepared runtime does not copy that file.
+
+| `ATTENTION_AVAILABILITY_CELL` | Cell JSON before CSV quoting | Module and Host selection | Main phase expectation |
+|---|---|---|---|
+| `current` | A below | Current Session, agent and Host | Full suite |
+| `default` | `{}` | Current modules | No Attention tools; one off notice and configuration fix WARN |
+| `off` | `{"enabled":false}` | Current modules | Same off expectation; also the restart phases |
+| `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | No declaration means Attention hidden; public approvals still render |
+| `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | Same legacy-Host expectation |
+| `session074` | A | Session 0.7.4; current Host and agent | No availability capability or availability note; mutation tests skip |
+| `agent-old` | A | Current Session and Host; agent 0.5.15 | Marked inventory remains usable; strict offers no Attention consent actions |
+| `upgrade-seed` | A | Session 0.7.4; current Host and agent | Run only `upgrade-seed` phase |
+| `upgrade-verify` | A | Current modules, same seeded database | Run only `upgrade-verify` phase |
+
+Hosts 1.0.72 and 1.0.73 have no availability notice renderer. Their tests
+require the stored notice and model note, and expect no notice DOM. Public
+approval cards and decided rows are checked separately in S8.3.
+
+A is the exact JSON value:
+
+```json
+{ "enabled": true, "messageContext": { "enabled": true, "defaultInclude": false }, "agentActions": { "enabled": true, "requireConfirmation": true }, "visualCapture": { "enabled": true } }
+```
+
+Set the value in the cell's workspace config as an `override`, not as an `-o`
+argument. The `-o` parser uses CSV, and the JSON quotes need escaping there.
+The override wins over the Demo dependency's own `attention` value:
+
+```yaml
+version: "1.0"
+override:
+  "wippy.facade:attention:default": '{"enabled":true,"messageContext":{"enabled":true,"defaultInclude":false},"agentActions":{"enabled":true,"requireConfirmation":true},"visualCapture":{"enabled":true}}'
+workspace:
+  replacements:
+    wippy/session: <absolute Session checkout>/src
+    wippy/agent: <absolute framework checkout>/src/agent/src
+```
+
+The `default` cell uses `'{}'` and the `off` cell uses `'{"enabled":false}'`.
+Check the value after boot: `GET /api/public/facade/config` returns it.
+
+Set these values in both the runtime and Playwright processes where applicable:
+
+```powershell
+$env:APP_PORT = '8086'
+$env:WIPPY_URL = 'http://127.0.0.1:8086'
+$env:APP_BASE_URL = $env:WIPPY_URL
+$env:PUBLIC_API_URL = $env:WIPPY_URL
+$env:SESSION_UI_ACTION_TTL_SECONDS = '120'
+$env:SESSION_TOOL_APPROVAL_ENFORCEMENT = 'enforce'
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:WIPPY_LAYOUT = 'compat'
+$env:WIPPY_ENGINE = 'iframe'
+$env:WIPPY_ATTENTION_MODE = 'enabled' # disabled for default and off
+$env:WIPPY_ATTENTION_VISUAL = 'true'
+$env:ATTENTION_AVAILABILITY_CELL = 'current' # use the running cell's name
+$env:WIPPY_LOG_FILE = '<absolute running-cell log path>'
+```
+
+The coordinator redirects runtime output to `WIPPY_LOG_FILE`; the environment
+variable alone does not configure logging. Append across a restart pair.
+Tests read only WARN classifications and counts and never attach log contents.
+One notice per group-vector change is mandatory. Physical WARN emission also
+obeys the shared FR-017 limiter, so repeated keys across sessions can be
+suppressed. Unchanged turns must add zero WARNs.
+
+Run the main command separately for `current`, `default`, `off`, `host73`,
+`host72`, `session074` and `agent-old`, using the corresponding environment:
+
+```powershell
+$env:ATTENTION_AVAILABILITY_PHASE = 'main'
+pnpm test:e2e:availability
+# Discovery only, without contacting Wippy:
+pnpm test:e2e:availability --list
+# Captures for current, light/dark, 1280/390 px, under test-results/:
+$env:ATTENTION_AVAILABILITY_PHASE = 'visual'
+pnpm test:e2e:availability
+```
+
+The config defines Chromium, Firefox and WebKit. Mutation tests name why they
+skip outside `current`. Baseline and compatibility tests state their cell
+expectations. No screenshot is accepted as evidence until the DOM assertions
+have passed. Runtime configuration tests use a same-origin test parent that
+embeds the Host with `iframe.html?waitForCustomConfig`. The parent answers
+`get-config` and pushes later partial `set-config` messages with `$schema`.
+Tests verify the
+outbound `attention_availability` groups and reasons. The parent embeds the Host
+at `${WIPPY_URL}/__e2e/host/iframe.html?waitForCustomConfig`. A Playwright route
+serves the built HTML fetched from `${facade_url}/iframe.html`. The bootstrap's
+relative `iframe-app.js` request redirects to the facade server so its imports
+resolve there. The Host's socket, API calls and component bundles use the
+gateway origin. A route serves an empty SVG for `/vite.svg`. Other tests keep
+the facade's top-level Host. S7.6, E07 and E17 use the managed entry in the same
+parent with a collapsible chat panel. Collapse and expand keep the composer
+mounted, unlike the compat close control, which removes it. Tests check the
+mounted composer count and capture action results, session events and history.
+
+FR-030 holds a real inspection request while the attachment switch and the
+one-send opt-out change. The read stays pending, completes normally, and the
+next model step still offers reads. S7.10 and SC-009 hold reads before a routed
+socket close, reload or tab close. Each loss checks the unavailable result,
+the next model inventory and note, a late answer, and the next user turn.
+Read requests use their own short deadline, not the confirmation timeout.
+The observer connects before the read starts so setup cannot consume that deadline.
+Run only one suite at a time against a cell because WARN counts share its log.
+
+For restart, upgrade and rollback, run one browser per seed/verify cycle. Set an
+absolute, unused state prefix under this checkout's `.local/tmp/`. The suite
+adds `.chromium.json`, `.firefox.json` or `.webkit.json` and refuses overwrite.
+
+```powershell
+$env:ATTENTION_AVAILABILITY_BROWSER = 'chromium'
+$env:ATTENTION_AVAILABILITY_STATE_FILE = '<absolute .local/tmp/tmp-a5-off prefix>'
+$env:ATTENTION_AVAILABILITY_CELL = 'off'
+$env:ATTENTION_AVAILABILITY_PHASE = 'restart-seed'
+pnpm test:e2e:availability
+# Coordinator restarts Session on the same database, retaining the off config.
+$env:ATTENTION_AVAILABILITY_PHASE = 'restart-verify'
+pnpm test:e2e:availability
+
+$env:ATTENTION_AVAILABILITY_STATE_FILE = '<absolute .local/tmp/tmp-a5-upgrade prefix>'
+$env:ATTENTION_AVAILABILITY_CELL = 'upgrade-seed'
+$env:ATTENTION_AVAILABILITY_PHASE = 'upgrade-seed'
+pnpm test:e2e:availability
+# Coordinator stops 0.7.4 immediately, then boots the current Session on that DB.
+$env:ATTENTION_AVAILABILITY_CELL = 'upgrade-verify'
+$env:ATTENTION_AVAILABILITY_PHASE = 'upgrade-verify'
+pnpm test:e2e:availability
+
+$env:ATTENTION_AVAILABILITY_STATE_FILE = Join-Path (Get-Location) '.local/tmp/tmp-a5-rollback'
+$env:ATTENTION_AVAILABILITY_CELL = 'current'
+$env:ATTENTION_AVAILABILITY_PHASE = 'rollback-seed'
+pnpm test:e2e:availability
+# Coordinator boots Session 0.7.4 on the same database, retaining the current agent.
+$env:ATTENTION_AVAILABILITY_CELL = 'session074'
+$env:ATTENTION_AVAILABILITY_PHASE = 'rollback-verify'
+pnpm test:e2e:availability
+```
+
+Before rollback seed, the coordinator must prepare the updated test fixtures
+with `make.bat prepare-e2e`. The running cell does not receive fixture edits
+automatically. FR-034 seeds `app.attention_e2e:availability_all_strict` in current
+and verifies both a new session's first message and the seeded session's next
+message on 0.7.4. Both messages must return `tool_approval_config_invalid`, add
+no assistant row and make no deterministic model call. An explicit probe token
+records provider entry under `e2e/fixtures/app/attention_e2e/generate.lua`.
+The owner-checked `GET /api/v1/attention-e2e/sessions/{id}/driver-calls?token=...`
+returns only the invocation count. A successful marked-agent control must
+record one call before either zero-call assertion. Keep the same URL, browser,
+state prefix and database across the rollback pair. Use a new prefix for a rerun.
+
+Stop the upgrade seed runtime within the approval surface's ten-second
+disconnect grace after the seed command ends. The dispatched fixture waits ten
+minutes and records entry through the context repository before waiting.
+Verification requires an unknown outcome and an unchanged invocation count.
+The owner-only fixture readback endpoint exposes states and counts, never tool
+arguments or results. The Q-b endpoint authorizes the session owner and sends a
+trusted `message` to the open Session process, without browser authority.
+The public `tool_asks_user` fixture uses its own dialog and owner-checked
+consent endpoints. The browser helper mounts that fixture UI in the facade;
+the tool waits for the recorded confirmation before returning. It uses no
+Attention runtime capability and also works when Attention is off.
+
+Run the deterministic Lua tests from the prepared app using a test-only node
+with the same cell workspace config, not the live cell's database files:
+
+```text
+WIPPY_TEST_REQUIRE_CASES=1 wippy.exe test --config <absolute Demo .wippy.yaml> --config <absolute cell workspace config> --profile tool-approval-fixtures -o app:db:file=<dedicated fixture database> -o app:gateway:lifecycle.auto_start=false app.attention_e2e:generate_test
+```
+
+`wippy test` boots a test runtime. The coordinator owns that command too.
+On PowerShell, set `$env:WIPPY_TEST_REQUIRE_CASES = '1'` before invoking it.
+
+The suite maps S5.1 to S5.3, S6.1 to S6.3, S7.1 to S7.10, S8.1 to S8.3,
+and E07 to E18 to test titles. E15 covers tool results, delegation results and
+cross-tab steering continuations.
+The central test map is maintained by the coordinator. Test discovery and
+static checks do not constitute a passing runtime cell.
+
 ## Adding tests
 
 - Use `helpers/login.ts` (`loginAsAdmin`, `navigateHostTo`) to skip boilerplate.
   Credentials come from `.env` (loaded by `playwright.config.ts` via
-  `import 'dotenv/config'`); missing env vars throw instead of falling back.
+  `dotenv/config`); missing env vars throw instead of falling back.
 - The bridge demo page (`frontend/applications/iframe-demo/src/pages/bridge.vue`)
   mirrors every parent-side log line into `window.__bridgeLog` so tests can
   read interaction history without scraping the `<pre>`. The child srcdoc

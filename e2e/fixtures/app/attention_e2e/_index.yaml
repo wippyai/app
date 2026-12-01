@@ -10,7 +10,10 @@ entries:
     source: file://generate.lua
     modules:
       - json
-    imports: {}
+      - time
+    imports:
+      output: wippy.llm:output
+      context_repo: wippy.session.persist:context_repo
     method: handler
 
   - name: status
@@ -120,6 +123,265 @@ entries:
     modules: []
     imports: {}
     method: handler
+
+  - name: availability_marked
+    kind: registry.entry
+    meta:
+      name: attention-availability-marked
+      type: agent.gen1
+      title: Attention availability marked
+      class: [public]
+    prompt: You are the deterministic Attention availability fixture.
+    model: attention-e2e-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.agent.traits:attention
+      - id: wippy.session.traits:steering
+      - id: wippy.session.traits:tool_approval
+        context:
+          require: marked
+          approve_all: session
+    tools: [app.attention_e2e:asks_user_tool]
+
+    delegates:
+      - id: app.attention_e2e:availability_delegate
+        name: ask_availability
+        rule: Inspect availability for the deterministic delegation proof.
+
+  - name: availability_delegate
+    kind: registry.entry
+    meta:
+      name: attention-availability-delegate
+      type: agent.gen1
+      title: Attention availability delegate
+    prompt: You are the deterministic Attention delegation fixture.
+    model: attention-e2e-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.agent.traits:attention
+
+  - name: availability_all
+    kind: registry.entry
+    meta:
+      name: attention-availability-all
+      type: agent.gen1
+      title: Attention availability all
+      class: [public]
+    prompt: You are the deterministic Attention availability fixture.
+    model: attention-e2e-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.agent.traits:attention
+      - id: wippy.session.traits:steering
+      - id: wippy.session.traits:tool_approval
+        context:
+          require: all
+          approve_all: session
+    tools: [app.attention_e2e:asks_user_tool]
+
+  - name: availability_all_strict
+    kind: registry.entry
+    meta:
+      name: attention-availability-all-strict
+      type: agent.gen1
+      title: Attention availability all strict
+      class: [public]
+    prompt: You are the deterministic Attention availability fixture.
+    model: attention-e2e-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.agent.traits:attention
+      - id: wippy.session.traits:steering
+      - id: wippy.session.traits:tool_approval
+        context:
+          require: all_strict
+          approve_all: session
+    tools: [app.attention_e2e:asks_user_tool]
+
+  - name: asks_user_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Fixture consent
+      llm_alias: fixture_consent
+      llm_description: Ask the user to confirm the fixture action in its own consent dialog.
+      approval: tool_asks_user
+      input_schema: |
+        {"type":"object","properties":{},"additionalProperties":false}
+    source: file://asks_user.lua
+    modules: [ctx, time, json]
+    imports:
+      context_repo: wippy.session.persist:context_repo
+    method: run
+
+  - name: consent_status
+    kind: function.lua
+    source: file://consent.lua
+    modules: [http, security, json]
+    imports:
+      session_repo: wippy.session.persist:session_repo
+      context_repo: wippy.session.persist:context_repo
+    method: status
+
+  - name: consent_accept
+    kind: function.lua
+    source: file://consent.lua
+    modules: [http, security, json]
+    imports:
+      session_repo: wippy.session.persist:session_repo
+      context_repo: wippy.session.persist:context_repo
+    method: accept
+
+  - name: consent_status.endpoint
+    kind: http.endpoint
+    meta:
+      router: app:api
+    method: GET
+    path: /attention-e2e/sessions/{id}/consent
+    func: consent_status
+
+  - name: consent_accept.endpoint
+    kind: http.endpoint
+    meta:
+      router: app:api
+    method: POST
+    path: /attention-e2e/sessions/{id}/consent
+    func: consent_accept
+
+  - name: consent.deny_user
+    kind: security.policy
+    groups: [app.security:user]
+    policy:
+      resources: [app.attention_e2e:consent_status.endpoint, app.attention_e2e:consent_accept.endpoint]
+      actions: '*'
+      effect: deny
+
+  - name: runtime_probe
+    kind: function.lua
+    source: file://runtime_probe.lua
+    modules: [http, security, uuid]
+    imports:
+      session_repo: wippy.session.persist:session_repo
+    method: handler
+
+  - name: driver_probe
+    kind: function.lua
+    source: file://driver_probe.lua
+    modules: [http, security]
+    imports:
+      session_repo: wippy.session.persist:session_repo
+      context_repo: wippy.session.persist:context_repo
+    method: handler
+
+  - name: driver_probe.endpoint
+    kind: http.endpoint
+    meta:
+      router: app:api
+      comment: Test-only model-call counter. Returns counts after checking session ownership.
+    method: GET
+    path: /attention-e2e/sessions/{id}/driver-calls
+    func: driver_probe
+
+  - name: driver_probe.deny_user
+    kind: security.policy
+    groups: [app.security:user]
+    policy:
+      resources: app.attention_e2e:driver_probe.endpoint
+      actions: '*'
+      effect: deny
+
+  - name: runtime_probe.endpoint
+    kind: http.endpoint
+    meta:
+      router: app:api
+      comment: Test-only Q-b bridge. Verifies ownership and supplies no browser authority.
+    method: POST
+    path: /attention-e2e/sessions/{id}/internal-turn
+    func: runtime_probe
+
+  - name: runtime_probe.deny_user
+    kind: security.policy
+    groups: [app.security:user]
+    policy:
+      resources: app.attention_e2e:runtime_probe.endpoint
+      actions: '*'
+      effect: deny
+
+  - name: upgrade_agent
+    kind: registry.entry
+    meta:
+      name: attention-upgrade-fixture
+      type: agent.gen1
+      title: Attention upgrade fixture
+      class: [public]
+    prompt: You are the deterministic upgrade fixture.
+    model: attention-e2e-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.session.traits:tool_approval
+        context:
+          require: all
+          timeout_seconds: 600
+    tools: [app.attention_e2e:upgrade_private_tool, app.attention_e2e:upgrade_uncertain_tool]
+
+  - name: upgrade_private_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Upgrade private sentinel
+      llm_alias: upgrade_private
+      llm_description: Private upgrade fixture.
+      private: true
+      approval: required
+      input_schema: '{"type":"object","properties":{"token":{"type":"string"}},"required":["token"]}'
+    source: file://upgrade_tool.lua
+    modules: [time]
+    imports:
+      context_repo: wippy.session.persist:context_repo
+    method: run
+
+  - name: upgrade_uncertain_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Upgrade uncertain execution
+      llm_alias: upgrade_uncertain
+      llm_description: Records entry before waiting for a runtime restart.
+      approval: required
+      input_schema: '{"type":"object","properties":{"token":{"type":"string"}},"required":["token"]}'
+    source: file://upgrade_tool.lua
+    modules: [time]
+    imports:
+      context_repo: wippy.session.persist:context_repo
+    method: run
+
+  - name: upgrade_probe
+    kind: function.lua
+    source: file://upgrade_probe.lua
+    modules: [http, security]
+    imports:
+      session_repo: wippy.session.persist:session_repo
+      approval_repo: wippy.session.persist:approval_repo
+      message_repo: wippy.session.persist:message_repo
+      context_repo: wippy.session.persist:context_repo
+    method: handler
+
+  - name: upgrade_probe.endpoint
+    kind: http.endpoint
+    meta:
+      router: app:api
+      comment: Owner-only readback of fixture recovery states and invocation counts.
+    method: GET
+    path: /attention-e2e/sessions/{id}/upgrade-state
+    func: upgrade_probe
+
+  - name: upgrade_probe.deny_user
+    kind: security.policy
+    groups: [app.security:user]
+    policy:
+      resources: app.attention_e2e:upgrade_probe.endpoint
+      actions: '*'
+      effect: deny
 
   - name: complete_visual_upload
     kind: function.lua

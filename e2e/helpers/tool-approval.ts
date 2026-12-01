@@ -276,11 +276,12 @@ export async function approveWhenArmed(card: Locator) {
 }
 
 /** Use the same armed wait for Approve and for the reason form's submit. */
-export async function decideWhenArmed(card: Locator, name: 'approve' | 'send-reason') {
+export async function decideWhenArmed(card: Locator, name: 'approve' | 'deny' | 'send-reason') {
+  await card.page().bringToFront()
   // A scroll moves the buttons, and the Host restarts its 500 ms wait on any move. Playwright
   // scrolls the button into view by itself right before it clicks, and the Host then counts
   // that scroll as a move and drops the click. So the button is brought into view first.
-  await action(card, name).scrollIntoViewIfNeeded()
+  await action(card, name).scrollIntoViewIfNeeded({ timeout: 20_000 })
   await settle(card)
   await card.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   await expect(card, 'the card is still armed two animation frames later').toHaveAttribute(SEL.armedAttr, 'true')
@@ -297,7 +298,7 @@ export async function decideWhenArmed(card: Locator, name: 'approve' | 'send-rea
     new MutationObserver(read).observe(element, { attributes: true, attributeFilter: [attribute] })
     return seen
   }, SEL.phaseAttr)
-  await action(card, name).click()
+  await action(card, name).click({ timeout: 20_000 })
   const gone = await expect(card).toHaveCount(0).then(() => true, () => false)
   expect(await badPhases.jsonValue(), 'the card was never in phase failed or not_confirmed').toEqual([])
   expect(gone, 'the card took the decision click and went away').toBe(true)

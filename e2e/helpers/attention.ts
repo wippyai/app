@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import process from 'node:process'
 import { expect } from '@playwright/test'
-import { loginAsAdmin } from './login'
+import { getHostFrame, getHostRealm, loginAsAdmin } from './login'
 import { attentionSnapshotsFromAttachments } from './attention-v2'
 import { sessionMessages } from './session-messages'
 
@@ -764,6 +764,11 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
     const rendered = message.text()
     if (!rendered.includes('Unable to collect or send message context'))
       return
+    const providerFailure = rendered.match(/\[(attention-(?:observer-unavailable|pointer-observation-missing|pointer-candidate-missing|focus-candidate-missing|intent-candidate-missing)|context-provider-[a-z0-9-]+)\]/)
+    if (providerFailure) {
+      failures.push(providerFailure[1])
+      return
+    }
     const sizeMatch = rendered.match(/context-transport-invalid-attachments-integrity-attachment-bytes-exceeded-(\d+)-limit-(\d+)/)
     if (sizeMatch && Number(sizeMatch[1]) <= 1_048_576 && Number(sizeMatch[2]) <= 1_048_576) {
       failures.push(sizeMatch[0])
@@ -1699,17 +1704,21 @@ export async function denyAttentionCaptureProvider(page: Page): Promise<() => Pr
   throw new Error('Host Attention capture provider was not available')
 }
 
-export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell): Promise<AttentionFixture> {
+export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell, navigate?: () => Promise<void>): Promise<AttentionFixture> {
   await loginAsAdmin(page)
-  await page.goto('/home/attention-tracer')
+  if (navigate)
+    await navigate()
+  else
+    await page.goto('/home/attention-tracer')
 
+  const host = await getHostFrame(page)
   if (cell.layout === 'managed') {
-    await expect(page.locator('.managed-layout-shell')).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator('.wippy-host-app')).toHaveCount(0)
+    await expect(host.locator('.managed-layout-shell')).toBeVisible({ timeout: 30_000 })
+    await expect(host.locator('.wippy-host-app:not(.managed-layout-shell)')).toHaveCount(0)
   }
   else {
-    await expect(page.locator('.wippy-host-app')).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator('.managed-layout-shell')).toHaveCount(0)
+    await expect(host.locator('.wippy-host-app')).toBeVisible({ timeout: 30_000 })
+    await expect(host.locator('.managed-layout-shell')).toHaveCount(0)
   }
 
   return {
@@ -1723,9 +1732,12 @@ export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell
 }
 
 async function proxyFrame(page: Page): Promise<Frame> {
+  const host = await getHostRealm(page)
   const deadline = Date.now() + 20_000
   while (Date.now() < deadline) {
     for (const frame of page.frames()) {
+      if (frame === host)
+        continue
       try {
         if (await frame.evaluate(() => typeof (window as any).getWippyApi === 'function'))
           return frame
@@ -1838,8 +1850,7 @@ export async function sessionAttentionContext(page: Page, sessionId: string): Pr
 /** Waits for the deterministic agent's `ATTENTION_E2E_READ` answer to one user message. */
 export async function waitForReadReport(page: Page, sessionId: string, sourceMessageId: string, timeout = 30_000): Promise<AttentionReadReport> {
   const marker = 'ATTENTION_E2E_READ '
-  const answer = await waitForPersistedMessage(page, sessionId, message => message.type === 'assistant'
-    && message.metadata?.source_id === sourceMessageId && message.data.startsWith(marker), timeout)
+  const answer = await waitForAssistantReply(page, sessionId, sourceMessageId, message => message.data.startsWith(marker), timeout)
   return JSON.parse(answer.data.slice(marker.length)) as AttentionReadReport
 }
 
@@ -2013,8 +2024,22 @@ export async function capturedIncomingPackets(page: Page): Promise<CapturedIncom
   return perFrame.flat().sort((left, right) => left.received_at - right.received_at).slice(-4096)
 }
 
-export async function waitForAssistantReply(page: Page, sessionId: string, messageId: string): Promise<PersistedMessage> {
-  return waitForPersistedMessage(page, sessionId, message => message.type === 'assistant' && message.metadata?.source_id === messageId)
+/** Session 0.8 projects assistant metadata; turn boundaries also work on 0.7.4. */
+export function sessionTurnMessages(history: PersistedMessage[], userMessageId: string, type = 'assistant'): PersistedMessage[] {
+  const start = history.findIndex(message => message.type === 'user' && message.message_id === userMessageId)
+  if (start < 0)
+    return []
+  const next = history.findIndex((message, index) => index > start && message.type === 'user')
+  return history.slice(start + 1, next < 0 ? undefined : next).filter(message => message.type === type)
+}
+
+export async function waitForAssistantReply(page: Page, sessionId: string, messageId: string, predicate: (message: PersistedMessage) => boolean = () => true, timeout = 30_000): Promise<PersistedMessage> {
+  let found: PersistedMessage | undefined
+  await expect.poll(async () => {
+    found = sessionTurnMessages(await sessionMessages(page, sessionId), messageId).find(predicate)
+    return Boolean(found)
+  }, { timeout, message: `persisted assistant reply for user ${messageId} in ${sessionId}` }).toBe(true)
+  return found!
 }
 
 export async function sendChatMessage(

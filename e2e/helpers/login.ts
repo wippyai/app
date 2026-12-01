@@ -1,4 +1,4 @@
-import type { ConsoleMessage, FrameLocator, Page, Response } from '@playwright/test'
+import type { ConsoleMessage, Frame, FrameLocator, Page, Response } from '@playwright/test'
 
 /**
  * CSS selector for an outer wippy host iframe, for a build that wraps the
@@ -38,6 +38,14 @@ export const THEMED_DEMO_IFRAME_SELECTOR = pageIframeSelector('app.views:iframe-
 export async function getHostFrame(page: Page): Promise<Page | FrameLocator> {
   const outer = page.locator(HOST_IFRAME_SELECTOR)
   return (await outer.count()) > 0 ? page.frameLocator(HOST_IFRAME_SELECTOR) : page
+}
+
+/** Host realm by embed element, even after browser history changes its URL. */
+export async function getHostRealm(page: Page): Promise<Frame> {
+  const outer = page.locator(HOST_IFRAME_SELECTOR)
+  if (await outer.count())
+    return (await (await outer.elementHandle())!.contentFrame())!
+  return page.mainFrame()
 }
 
 /**

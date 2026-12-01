@@ -11,6 +11,7 @@
     "test:e2e:call-details": "playwright test e2e/call-details",
     "test:e2e:attention": "playwright test -c playwright.attention.config.ts",
     "test:e2e:attention:restart": "playwright test -c playwright.attention.restart.config.ts",
+    "test:e2e:availability": "playwright test -c playwright.availability.config.ts",
     "test:e2e:managed": "playwright test -c playwright.managed.config.ts"
   },
   "devDependencies": {
