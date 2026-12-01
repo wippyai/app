@@ -233,9 +233,9 @@ no file is prepared.
 ### Tool approval cells
 
 The tool approval suite (`tool-approval.spec.ts`, `tool-approval-old-host.spec.ts`
-and `tool-approval-old-session.spec.ts`) proves EE2-2713, the Demo part of the
-tool approval epic. Like the Attention suite, each run must name its runtime
-cell, because the Host and Session versions cannot change after Wippy starts.
+and `tool-approval-old-session.spec.ts`) checks EE2-2713, the Demo part of the
+tool approval epic. Each run must name its runtime cell, because the Host and
+Session versions cannot change after Wippy starts.
 All three files skip themselves unless two variables are set in the Playwright
 process:
 
@@ -316,7 +316,7 @@ the tests of the three files without running them.
 against the wrong Session fails at once.
 
 Scenario 19 is built into every test. The `capture` fixture in
-`helpers/capture.ts` records the console and the network of the test's pages,
+`e2e/helpers/capture.ts` records the console and the network of the test's pages,
 and fails the test at its end on any console error, uncaught page error, failed
 request or HTTP response with status 400 or higher. The one exception is
 `net::ERR_ABORTED`, which the browser reports when its own navigation cancels a
@@ -327,11 +327,10 @@ part of a scenario. Test 19 also runs a deliberate console error and a deliberat
 404 and expects the capture to see both, so an empty list is not mistaken for a
 working capture.
 
-Three kinds of console or network lines are kept out of the failure list on purpose,
-each by a narrow pattern, and a different error still fails the test. Every pattern
-names the URL or the frame (or tab) its line belongs to. The capture puts the source
-into its lines for this: a console error ends with `(at <url or frame>)`, and a failed
-request ends with `in frame <frame url>`.
+The capture excludes the following expected console or network errors from the
+failure list. Each exclusion uses a narrow pattern that names the URL, frame or
+tab. Other errors still fail the test. A console error ends with
+`(at <url or frame>)`, and a failed request ends with `in frame <frame url>`.
 
 - Scenario 15 (`capture.takeExpected`): the browser logs the refusal of the forger's own
   unauthenticated socket (`WebSocket connection to ... /api/v1/ws/join failed`). The
@@ -362,20 +361,22 @@ to the Host release the app was built for are skipped, by their exact URL (the t
 them from `src/app/api/login.jet` and `static/login.html`). It checks the version set
 after the load and again at the end of the test.
 
-`approveWhenArmed` (helpers/tool-approval.ts) clicks Approve once. It scrolls the button
+`approveWhenArmed` (`e2e/helpers/tool-approval.ts`) clicks Approve once. It scrolls the button
 into view, waits for `data-armed="true"`, waits two animation frames, checks that the
 card is still armed, clicks, and expects the card to be gone. It fails when the card is
 ever in the phase `failed` or `not_confirmed`. It does not retry: the Host restarts its
 500 ms wait when the buttons move, and Playwright's own scroll right before a click counts
 as a move, which is why the button is scrolled into view first.
 
-Decision texts that carry a time follow the Host: an approved decision and a plain denial read <label>, <h:mm> (withTime in helpers/tool-approval.ts), while a denial with a reason, expiry, Stop and a steering message read as the bare label.
+Decision texts that include a time follow the Host. An approved decision and a
+plain denial read `<label>, <h:mm>` (`withTime` in `e2e/helpers/tool-approval.ts`).
+A denial with a reason, expiry, Stop and a steering message use the label alone.
 
 Scenario 15 gives the artifact script the real approval id, digest and revision of the pending request, which the test reads from the stored row, so only the Host's guards can refuse the forged command. The test asserts that the Host socket sent no frame that carries the forged request, that every attempt wrote its line, and that the call is still pending.
 
-How the specs read what a tool did: each fixture tool that runs returns
-`{ ran: true, tool, record }`, and the Session stores that result in the call
-row. A spec reads `GET /api/v1/sessions/messages` and counts those rows, so
+Each fixture tool that runs returns `{ ran: true, tool, record }`, and the
+Session stores that result in the call row. A spec reads
+`GET /api/v1/sessions/messages` and counts those rows, so
 "ran once" and "nothing ran" come from the app. Every test adds a tag to its
 phrases (`approve one #t1abc`), which the model puts in the record names, so one
 test never reads the rows of another. The specs wait for events on screen and
@@ -454,7 +455,7 @@ pnpm test:e2e:headed
   once before and after the answer. The 25 second `slow tool` phrase has no
   test. Eight more tests cover the standard fields on the `ask me delivery` and
   `ask me preferences` forms, which the fixture asks through `ask_user_fields`.
-  They check browser-side checks, the server's `pattern_mismatch` refusal,
+  They check browser validation, the server's `pattern_mismatch` refusal,
   typed and picked dates, unticked checkboxes, and the exact saved values after
   a reload. Four more tests use the `ask me limits` form: a floating `step`
   (0.5 accepted, 0.3 refused), the text cap of 2000 and the textarea cap of 8000
@@ -547,24 +548,25 @@ its `CALL_DETAILS_CELL`. The default is `current`. Set
 Tests sign in through the Demo facade and reuse the approval and capture
 helpers. They never navigate directly to the Host dev server.
 
-Run the cells one at a time. They share port 8097 and the run card's databases.
-The orchestrator owns restarts through `.local/wippy-run.md`. New Lua and YAML
-require a restart. Do not start another runtime beside `p1`.
+Follow the prerequisites above to install dependencies, build the frontend
+bundles and start the Host on port 5173. Run the cells one at a time on port
+8097 with the same databases. Stop the active cell before starting another.
+Restart the runtime after Lua or YAML changes.
 
-| Cell | Run-card instance | Session workspace layer | Facade URL | Runtime visibility |
-|---|---|---|---|---|
-| `current` | `p1` | `--config .wippy.yaml --config .local/wippy.workspace.yaml` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `switch-off` | `p1-off` | Same workspace layer | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=none` |
-| `old-host` | `p1-old-host` | Same workspace layer | `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `old-session` | `p1-old-session` | `--config .wippy.yaml` only, no replacement | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, ignored by Session 0.7.3 |
+| Cell | Session workspace layer | Facade URL | Runtime visibility |
+|---|---|---|---|
+| `current` | `--config .wippy.yaml --config <workspace.yaml>` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full` |
+| `switch-off` | Same workspace layer | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=none` |
+| `old-host` | Same workspace layer | `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` |
+| `old-session` | `--config .wippy.yaml` only, no replacement | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, ignored by Session 0.7.3 |
 
-The workspace layer replaces `wippy/session` with
-`C:/Projects/gen-2-chat/.local/worktrees/session-details/src`. The old-session
+Supply a workspace file (`<workspace.yaml>`) that replaces `wippy/session`
+with the `src` directory of the Session checkout under test. The old-session
 cell uses Session 0.7.3 from `wippy.lock`. The old-host version is fixed at
 1.0.72. Its check excludes only the exact login stylesheet URLs read from
 `src/app/api/login.jet` and `static/login.html`, and rejects local Host bundles.
 
-All instances use the run card's binary and these common arguments:
+Use the Wippy binary from the prerequisites with these common arguments:
 
 ```text
 run -c --config .wippy.yaml
@@ -575,7 +577,7 @@ run -c --config .wippy.yaml
 -o wippy.facade:fe_facade_url:default=<facade URL from the table>
 ```
 
-Add `--config .local/wippy.workspace.yaml` after the first config for all cells
+Add `--config <workspace.yaml>` after the first config for all cells
 except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` and the visibility
 variable from the table in the instance environment. The local `.env` endpoint
 settings must agree with the port override: `APP_PORT=8097`,
@@ -586,11 +588,12 @@ default to `full`; an explicit environment value still wins.
 The published Session has no `session_show_tool_details` requirement. The
 [framework linking contract](https://wippy.ai/en/guides/components#when-values-resolve)
 resolves declared requirements, rather than requiring every supplied parameter
-to be consumed. Combined with the successful non-live lint against the locked
-Session, this supports keeping the forward-compatible default. Boot compatibility
-and the environment override must still be verified during B3b.
+to be consumed. Lint against the locked Session passed without starting the
+runtime. The dependency keeps the forward-compatible default based on that
+contract and the lint result. Boot compatibility and the environment override
+remain unverified.
 
-After the orchestrator selects and restarts a cell, run from this worktree:
+After selecting and restarting a cell, run from the repository root:
 
 ```powershell
 $env:WIPPY_URL = 'http://127.0.0.1:8097'
@@ -605,21 +608,10 @@ With pnpm, pass `--list` directly. An extra `--` before it makes Playwright
 treat the option as a positional argument and can start live tests. Listing
 shows all files, including tests that will skip in the selected cell.
 
-B3a only prepares sources, type-checks and lists tests. B3b runs them live after
-the restart. On the current machine, this checkout uses the ancestor workspace's
-Playwright and TypeScript. Its missing `dotenv` dependency can be supplied for
-static checks without changing a lockfile:
-
-```powershell
-node .local/b3/tmp-prepare-static.mjs
-$env:NODE_PATH = (Resolve-Path .local/b3/node_modules).Path
-pnpm exec tsc --noEmit -p .local/b3/tsconfig.json
-pnpm test:e2e:call-details --list
-```
-
-That preparation script uses an already installed local dependency. A fresh
-checkout should install the dependencies declared in `package.json` and run
-`pnpm exec tsc --noEmit -p tsconfig.json`.
+Install the dependencies declared in `package.json` with `pnpm install`, as
+shown in the prerequisites. Use `pnpm exec tsc --noEmit -p tsconfig.json` for
+type checking and `pnpm test:e2e:call-details --list` to list tests. Neither
+command runs the live tests; run them after restarting the selected cell.
 
 | Phrase and action | State |
 |---|---|
@@ -632,7 +624,7 @@ checkout should install the dependencies declared in `package.json` and run
 | `sensitive result` | Masked `/token`, with public `label` and `count` |
 | `empty details`, `null details` | Empty string and captured JSON null |
 | `private details` | Unmarked private call, no public row, name, arguments or event |
-| `invalid details` | Malformed argument JSON, `invalid_arguments`, no dispatch; needs restart after the B3b fixture correction |
+| `invalid details` | Malformed argument JSON, `invalid_arguments`, no dispatch; requires a restart to load the corrected fixture |
 | `hidden details` | Tool result hidden; summary agent also proves the agent layer |
 | `hidden error` | Result full and error none, with no error disclosure |
 | `text details` | HTML and invisible Unicode rendered as escaped text |
@@ -659,19 +651,19 @@ a real View all response is held. Test names, screenshot filenames and the
 visual index identify injected cases.
 
 Every test captures console errors, page errors, failed requests and HTTP
-errors through `capture.ts`. Call-details also rejects navigation-cancelled
+errors through `e2e/helpers/capture.ts`. Call-details also rejects navigation-cancelled
 requests and waits for network idle before navigation and reload. The current,
 switch-off and old-host cells also
 inspect every received socket frame and every session `get`/`messages` body
 for internal fields, tool_call chunks, checkpoint summaries, private values and
-unmasked fixture sentinels. Raw payload logs go to `.local/b3/logs/`. The old
-Session keeps its legacy payloads and is checked for compatibility only.
+unmasked fixture sentinels. The helpers save raw payload logs. The old Session
+keeps its legacy payloads and is checked for compatibility only.
 
-The live specs keep Playwright's configured `test-results` output folder.
-Archive evidence under `.local/b3/` before another run replaces that folder.
-The B3b invalid-arguments fixture uses malformed JSON. The caller does not
+The live specs use Playwright's configured `test-results` output folder.
+Save evidence before another run replaces that folder.
+The corrected invalid-arguments fixture uses malformed JSON. The caller does not
 validate values against `input_schema`, so the earlier numeric `record` value
-ran successfully. Until the orchestrator restarts the corrected fixture, set
+ran successfully. Until the runtime restarts with the corrected fixture, set
 `CALL_DETAILS_INVALID_FIXTURE_PENDING_RESTART=true` to skip only that functional
 case. Remove the flag after the restart. The visual invalid-arguments state is
 explicitly injected and does not prove the corrected fixture ran.
@@ -680,13 +672,13 @@ The visual matrix captures light and dark themes at 1280 and 390 px viewport
 widths. It covers masked arguments/results, empty/null results, hidden results
 and errors, escaped text, summary with the hidden-part line, dialog, 50 calls,
 and labelled injected invalid arguments, recovery, visibility and load states.
-Ordinary tools and approvals already captured in B2c are excluded.
-PNGs go to `.local/b3/visual/<state>-<width>-<theme>.png`.
-`.local/b3/visual/index.json` records each shot's source, row height, caret/Copy
-and focus-ring clipping, overlaps, console/request problems and text contrast.
-Contact sheets go to `.local/b3/sheets/`, grouped by tools, panels, dialogs,
-load states, size and recovery. Measurements are saved before visual assertions
-fail. Thinking is phase 2 and is outside this matrix.
+Ordinary tools and approvals are excluded because they were captured separately.
+The helpers save PNGs named `<state>-<width>-<theme>.png` and a visual index.
+The index records each shot's source, row height, caret/Copy and focus-ring
+clipping, overlaps, console/request problems and text contrast. Contact sheets
+are grouped by tools, panels, dialogs, load states, size and recovery.
+Measurements are saved before visual assertions fail. Thinking is phase 2 and
+is outside this matrix. See `e2e/helpers/call-details.ts` for output locations.
 
 ## Adding tests
 
