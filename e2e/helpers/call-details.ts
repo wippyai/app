@@ -218,16 +218,25 @@ export async function assertRow(row: Locator, status: string, label: string, not
   await expect(icon.locator('svg')).toBeVisible()
   // Iconify's DOM class names only identify the collection. Its mounted Vue
   // component prop identifies the exact glyph, without altering any app state.
+  // Vue adds `__vueParentComponent` only in development builds, so a production
+  // Host (release smoke) cannot show the glyph name: the check is recorded as
+  // not run there, and the role, label and visible SVG above still apply.
   if (status !== 'running') {
-    await expect.poll(() => icon.locator('svg').evaluate(element => {
-      type Instance = { props?: { icon?: unknown }, parent?: Instance }
-      let instance = (element as unknown as { __vueParentComponent?: Instance }).__vueParentComponent
-      while (instance) {
-        if (typeof instance.props?.icon === 'string') return instance.props.icon
-        instance = instance.parent
-      }
-      return null
-    })).toBe(ICONS[label] ?? notRunIcon)
+    const devBuild = await icon.locator('svg').evaluate(element => '__vueParentComponent' in element)
+    if (devBuild) {
+      await expect.poll(() => icon.locator('svg').evaluate(element => {
+        type Instance = { props?: { icon?: unknown }, parent?: Instance }
+        let instance = (element as unknown as { __vueParentComponent?: Instance }).__vueParentComponent
+        while (instance) {
+          if (typeof instance.props?.icon === 'string') return instance.props.icon
+          instance = instance.parent
+        }
+        return null
+      })).toBe(ICONS[label] ?? notRunIcon)
+    }
+    else {
+      base.info().annotations.push({ type: 'not-checked', description: `icon glyph name for "${label}" (production Host build)` })
+    }
   }
   else await expect(icon.locator('.chat-details-loader')).toHaveCount(1)
   if (note) await expect(row.locator(D.note)).toHaveText(note)
