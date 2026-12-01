@@ -311,16 +311,25 @@ local function handler(contract_args: any): any
                 { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("rec", 1) } },
             })
         end
+        -- Three outcomes for the helper, told apart so a test can prove where it
+        -- stopped: it ran; the Session blocked its call at dispatch; or the
+        -- Session removed it from the tool list at bind, so the model could not
+        -- call it at all ("not offered").
         local internal_ran = false
+        local internal_blocked = false
         local public_ran = false
         for _, result in ipairs(results) do
             internal_ran = internal_ran or (result.ran == true and result.tool == "note_internal")
+            internal_blocked = internal_blocked
+                or (result.executed == false and result.reason == "private_approval_config_invalid")
             public_ran = public_ran or (result.ran == true and result.tool == "lookup_record")
         end
         if not public_ran then
             return reply("Public call did not run.")
         end
-        return reply(internal_ran and "Internal helper ran. Public call ran." or "Internal helper was unavailable. Public call ran.")
+        if internal_ran then return reply("Internal helper ran. Public call ran.") end
+        if internal_blocked then return reply("Internal helper was blocked. Public call ran.") end
+        return reply("Internal helper was not offered. Public call ran.")
     end
 
     -- "retry internal": force a removed tool twice, with changed arguments.

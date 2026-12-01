@@ -326,7 +326,7 @@ fixture tools and delegates, with `require: all_strict`.
 | `ask everything` | `app.tool_approval_demo:all_agent` | Skips the removed `write_audit` call. The public lookup and delegation ask and run after approval. The assistant confirms the invalid tool did not run. |
 | `internal and public` | `app.tool_approval_demo:agent` (`marked`) | The private helper and public lookup run. Only the public row is visible. |
 | `internal and public` | `app.tool_approval_demo:all_agent` (`all`) | The private helper runs invisibly. The public lookup asks. |
-| `internal and public` | `app.tool_approval_demo:all_strict_agent` | Bind removes the helper. The public lookup still asks and runs. |
+| `internal and public` | `app.tool_approval_demo:all_strict_agent` | Bind removes the helper. The public lookup still asks and runs. The reply "Internal helper was not offered" proves the model never saw the helper; "was blocked" would mean bind missed it and only the dispatch guard stopped it. |
 | `retry internal` | `app.tool_approval_demo:all_strict_agent` | Forces a stale helper call alongside a public lookup. After the public call is approved, the script checks the structured private refusal and retries with changed arguments. The second attempt ends the turn with only `I could not complete this request.` |
 
 The generator skips each missing tool and keeps the remaining calls in the

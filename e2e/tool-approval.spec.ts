@@ -446,7 +446,10 @@ test.describe('Tool approval, current cell', () => {
         await approveWhenArmed(card)
         await expectDecided(decidedLines(scope))
       }
-      const reply = mode === 'all_strict' ? 'Internal helper was unavailable. Public call ran.' : 'Internal helper ran. Public call ran.'
+      // "not offered" proves that bind removed the helper from the model's tool list:
+      // had the model seen and called it, the dispatch guard would block it and the
+      // fixture would reply "was blocked" instead.
+      const reply = mode === 'all_strict' ? 'Internal helper was not offered. Public call ran.' : 'Internal helper ran. Public call ran.'
       await expect(scope.getByText(reply, { exact: true })).toBeVisible({ timeout: 20_000 })
       await idle(scope)
       await expect(cards(scope)).toHaveCount(0)
