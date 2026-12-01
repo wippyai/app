@@ -255,24 +255,23 @@ Session Forms Demo page (`/session-forms-demo`), start a chat with a fixture
 agent from its list, and type the phrases from [Tool approval demo](../README.md#tool-approval-demo).
 They never open the Host dev server on `:5173` directly.
 
-The fixture agents need a `wippy/session` release that has the
-`wippy.session.traits:tool_approval` trait (wippyai/session#121), and the Web
-Host build of MR !67, which has the approval card and is not released yet. Run
-the cells one at a time, because they share one port and one database.
+Tool approval needs `wippy/session` 0.7.3 or later (the
+`wippy.session.traits:tool_approval` trait) and Web Host 1.0.72 or later (the
+approval card). `wippy.lock` has both: Session 0.7.4, and facade 0.6.56, which
+loads Web Host 1.0.73. Run the cells one at a time, because they share one port
+and one database.
 
 | Cell | Runtime | Host | Playwright environment | Scenarios |
 |---|---|---|---|---|
-| `current` | Session with tool approval, by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it) | Local build of MR !67, served with `pnpm serve` on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15 and 19 |
+| `current` | `wippy/session` from `wippy.lock` | The facade default from `wippy.lock` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15 and 19 |
 | `old-host` | The same Session | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
-| `old-session` | Published `wippy/session` 0.7.0 from `wippy.lock`, no replacement | Local build of MR !67 | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
+| `old-session` | `wippy/session` 0.7.0, the last Session without approval, by a `--config` workspace file that replaces `wippy/session` with the `src` folder of a checkout of its `v0.7.0` tag (keep `--config .wippy.yaml` before it) | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
 Launch a cell from this repository, then run its specs from another shell. The
 `current` cell, for example:
 
 ```powershell
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
-$env:FACADE_URL = 'http://localhost:5173'
-$env:WIPPY_CONFIG = '<workspace.yaml that replaces wippy/session>'
 make.bat run-dev
 ```
 
@@ -285,9 +284,10 @@ pnpm test:e2e:tool-approval -- --project=chromium
 
 For `old-host`, launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
-`old-session`, launch without the workspace file and run with
-`TOOL_APPROVAL_CELL=old-session`. `pnpm test:e2e:tool-approval -- --list` shows
-the tests of the three files without running them.
+`old-session`, launch with `WIPPY_CONFIG=<workspace.yaml that replaces wippy/session>`
+and run with `TOOL_APPROVAL_CELL=old-session`. A boot with a replacement can
+rewrite `wippy.lock`; restore it afterwards. `pnpm test:e2e:tool-approval -- --list`
+shows the tests of the three files without running them.
 
 | Scenario of EE2-2713 | Test (title starts with) | Cell |
 |---|---|---|
@@ -327,7 +327,7 @@ part of a scenario. Test 19 also runs a deliberate console error and a deliberat
 404 and expects the capture to see both, so an empty list is not mistaken for a
 working capture.
 
-Three kinds of console or network lines are kept out of the failure list on purpose,
+Two kinds of console or network lines are kept out of the failure list on purpose,
 each by a narrow pattern, and a different error still fails the test. Every pattern
 names the URL or the frame (or tab) its line belongs to. The capture puts the source
 into its lines for this: a console error ends with `(at <url or frame>)`, and a failed
@@ -345,11 +345,6 @@ request ends with `in frame <frame url>`.
   `components/list` URLs and the failed requests of the `about:srcdoc` frame. A failed
   request of the Host frame (for example the Host's own `components/list`) is not
   covered and fails the test. EE2-2915 removes the allowance.
-- Scenario 13 (`capture.allow`, known Host and runtime gap): the Components page of
-  the main app embeds two pages through `GET /api/public/pages/{id}`, which no module
-  serves and runtime 0.3.66a answers with 404. The allowance covers only the
-  `app-page` tab and the two page ids. Remove the allowance when the Host stops
-  calling that route.
 
 `capture.allow(...patterns)` is in force until the check at teardown, so a line that
 arrives late is covered; `capture.takeExpected(...patterns)` removes only lines that

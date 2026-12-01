@@ -403,19 +403,6 @@ test.describe('Tool approval, current cell', () => {
     await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved))
     const sessionId = await sessionIdOf(page)
     await expectRows(page, sessionId, 'the tool ran once', rows => ranRows(rows, 'delete_record').length === 1)
-    // KNOWN HOST AND RUNTIME GAP, not an approval defect. The Components page of the main app
-    // embeds app.views:iframe-demo and app.views:iframe-demo-themed with <w-artifact type="page">.
-    // The Host asks GET /api/public/pages/{id}, which no module serves, and runtime 0.3.66a
-    // answers an unmatched /api route with a JSON 404 (the earlier runtimes answered the facade
-    // page). The allowance stays in force until the check at teardown, covers only the
-    // `app-page` tab and names those two ids; a 404 for any other URL, or in any other tab,
-    // still fails the test. Remove it when the Host stops calling that route.
-    const pagesUrl = String.raw`\S*\/api\/public\/pages\/app\.views:iframe-demo(?:-themed)?`
-    capture.allow(
-      new RegExp(String.raw`\[app-page\] HTTP 404 GET ${pagesUrl}$`),
-      new RegExp(String.raw`\[app-page\] console error: Failed to load resource: the server responded with a status of 404 \(Not Found\) \(at ${pagesUrl}\)$`),
-      /\[app-page\] console error: .*\[wippy-artifact\] Page "app\.views:iframe-demo(?:-themed)?" failed to load: Request failed with status code 404/,
-    )
     await app.close()
   })
 

@@ -9,8 +9,8 @@ import { sessionMessages } from './session-messages'
  * Helpers of the tool approval specs (`e2e/tool-approval*.spec.ts`).
  *
  * The selectors and texts below belong to the Wippy Web Host approval card.
- * They are copied from Host commit 3583fc38 (branch feat/ee2-2711-tool-approval,
- * MR !67) and each one names its source line there. Do not invent a selector:
+ * They are copied from Host commit 3583fc38 (MR !67, released in Web Host
+ * 1.0.72) and each one names its source line there. Do not invent a selector:
  * change it here when the Host changes, in one place.
  */
 
