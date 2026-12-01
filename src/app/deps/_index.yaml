@@ -200,6 +200,11 @@ entries:
     kind: ns.dependency
     component: wippy/dashboards
     version: '>=v0.0.3'
+    parameters:
+      # The demo installs the wippy-swiss/echarts renderer (wc-echarts), so the
+      # chart.echarts tiles may appear in agent discovery and the catalogue.
+      - name: wippy.dashboards:echarts_tiles
+        value: true
 
   - name: wc-voice
     kind: ns.dependency
