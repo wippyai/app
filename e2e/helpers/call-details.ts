@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test as base, expect } from './capture'
 import { getHostFrame, loginAsAdmin, pageIframeSelector } from './login'
-import { AGENTS, action, approveWhenArmed, cards, FIXTURES_ON, FIXTURES_SKIP_REASON, newTag, SEL, sendMessage, sessionCapabilities, sessionIdOf, settle } from './tool-approval'
+import { AGENTS, action, approveWhenArmed, cards, decideWhenArmed, FIXTURES_ON, FIXTURES_SKIP_REASON, newTag, SEL, sendMessage, sessionCapabilities, sessionIdOf, settle } from './tool-approval'
 
 export { expect, AGENTS, action, approveWhenArmed, cards, newTag, SEL, sendMessage, sessionIdOf }
 export const CELL = process.env.CALL_DETAILS_CELL ?? 'current'
@@ -315,7 +315,7 @@ export async function approvalState(page: Page, capture: Capture, state: Approva
   else if (state === 'denied-reason') {
     await settle(card); await action(card, 'reason').click()
     await card.locator(SEL.reasonInput).fill('Use the staging record instead')
-    await settle(card); await action(card, 'send-reason').click()
+    await decideWhenArmed(card, 'send-reason')
   }
   else if (state === 'denied') { await settle(card); await action(card, 'deny').click() }
   else if (state === 'auto') { await settle(card); await action(card, 'approve_all').click() }

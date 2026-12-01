@@ -16,6 +16,7 @@ local SEND_INVOICE_TOOL = "app.tool_approval_demo:send_invoice_tool"
 local WIRE_FUNDS_TOOL = "app.tool_approval_demo:wire_funds_tool"
 local LOOKUP_RECORD_TOOL = "app.tool_approval_demo:lookup_record_tool"
 local WRITE_AUDIT_TOOL = "app.tool_approval_demo:write_audit_tool"
+local NOTE_INTERNAL_TOOL = "app.tool_approval_demo:note_internal_tool"
 local MAKE_FORGER_TOOL = "app.tool_approval_demo:make_forger_tool"
 local FAIL_RECORD_TOOL = "app.tool_approval_demo:fail_record_tool"
 local SLOW_RECORD_TOOL = "app.tool_approval_demo:slow_record_tool"
@@ -33,6 +34,7 @@ local DELEGATE_TOOL_NAME = "ask_analyst"
 type Wanted = {
     tool: string?,
     delegate: boolean?,
+    stale_internal: boolean?,
     arguments: any,
 }
 
@@ -168,27 +170,40 @@ local function handler(contract_args: any): any
         }
     end
 
-    -- A round of tool calls, or the "can't run" reply when the agent lacks a tool.
+    -- Skip tools removed at bind without discarding the other calls of a step.
     local function round(text: string, wanted: {Wanted}): any
         local calls = {}
-        for slot, item in ipairs(wanted) do
+        for _, item in ipairs(wanted) do
+            -- Missing tools must not leave ID gaps that a later round reuses.
+            local slot = #calls
             local call = nil
             if item.delegate then
                 local tool = find_tool_by_name(tools, DELEGATE_TOOL_NAME)
                 if tool then
                     call = {
-                        id = string.format("tool-approval-call-%d", first_id + slot - 1),
+                        id = string.format("tool-approval-call-%d", first_id + slot),
                         name = tool.name,
                         arguments = item.arguments,
                     }
                 end
             elseif item.tool then
-                call = call_of(item.tool, item.arguments, slot - 1)
+                call = call_of(item.tool, item.arguments, slot)
             end
-            if not call then
-                return reply(NO_TOOLS_HERE_TEXT)
+            -- Only the retry fixture forces a stale call that bind removed.
+            if not call and item.stale_internal then
+                call = {
+                    id = string.format("tool-approval-call-%d", first_id + slot),
+                    name = "note_internal",
+                    registry_id = NOTE_INTERNAL_TOOL,
+                    arguments = item.arguments,
+                }
             end
-            table.insert(calls, call)
+            if call then
+                table.insert(calls, call)
+            end
+        end
+        if #calls == 0 then
+            return reply(NO_TOOLS_HERE_TEXT)
         end
         return finish(text, calls)
     end
@@ -287,8 +302,53 @@ local function handler(contract_args: any): any
         return reply("Batch finished.")
     end
 
-    -- "ask everything": a private marked tool, a delegation call and a tool
-    -- that needs no approval under `require: marked`. Needs `require: all`.
+    -- "internal and public": bind may remove the helper under all_strict.
+    -- Only generic execution markers reach the assistant's reply.
+    if string.find(lower, "internal and public", 1, true) then
+        if done == 0 then
+            return round("", {
+                { tool = NOTE_INTERNAL_TOOL, arguments = { entry = record("internal", 1) } },
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("rec", 1) } },
+            })
+        end
+        local internal_ran = false
+        local public_ran = false
+        for _, result in ipairs(results) do
+            internal_ran = internal_ran or (result.ran == true and result.tool == "note_internal")
+            public_ran = public_ran or (result.ran == true and result.tool == "lookup_record")
+        end
+        if not public_ran then
+            return reply("Public call did not run.")
+        end
+        return reply(internal_ran and "Internal helper ran. Public call ran." or "Internal helper was unavailable. Public call ran.")
+    end
+
+    -- "retry internal": force a removed tool twice, with changed arguments.
+    -- The Session must stop the turn after the second attempt, without a name.
+    if string.find(lower, "retry internal", 1, true) then
+        if done == 0 then
+            return round("", {
+                { tool = NOTE_INTERNAL_TOOL, stale_internal = true, arguments = { entry = record("internal", 1) } },
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("rec", 1) } },
+            })
+        end
+        if done == 2 then
+            local blocked = false
+            local public_ran = false
+            for _, result in ipairs(results) do
+                blocked = blocked or (result.executed == false and result.reason == "private_approval_config_invalid")
+                public_ran = public_ran or (result.ran == true and result.tool == "lookup_record")
+            end
+            if blocked and public_ran then
+                return round("", {
+                    { tool = NOTE_INTERNAL_TOOL, stale_internal = true, arguments = { entry = record("internal", 2) } },
+                })
+            end
+        end
+        return reply("Retry guard did not stop the turn.")
+    end
+
+    -- "ask everything": skip the invalid private marked tool; keep both public calls.
     if string.find(lower, "ask everything", 1, true) then
         if done == 0 then
             return round("", {
@@ -300,9 +360,7 @@ local function handler(contract_args: any): any
         -- The results are not in model order. The Session lists the results of
         -- plain calls first, in model order, and the results of delegation
         -- calls after them, so the delegation result comes last. Find each
-        -- result by what it holds, not by its place. Say "Everything ran."
-        -- only when the audit entry, the record and the delegation all
-        -- succeeded.
+        -- result by what it holds, not by its place.
         local audit_ran = false
         local record_ran = false
         local analyst_ran = false
@@ -315,10 +373,13 @@ local function handler(contract_args: any): any
                 analyst_ran = true
             end
         end
-        if audit_ran and record_ran and analyst_ran then
-            return reply("Everything ran.")
+        if audit_ran then
+            return reply("Configuration-error tool unexpectedly ran.")
         end
-        return reply("Not everything ran: " .. tostring(json.encode(results)))
+        if record_ran and analyst_ran then
+            return reply("Configuration-error tool did not run. Public and delegation calls ran.")
+        end
+        return reply("Public or delegation call did not run.")
     end
 
     -- "forge decision": an artifact whose script tries to decide for the user,

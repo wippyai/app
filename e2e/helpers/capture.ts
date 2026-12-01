@@ -26,6 +26,7 @@ import { test as base, expect } from '@playwright/test'
  * `loginAsAdmin`, because the facade's own requests before sign-in (and the
  * errors the login helper classifies) are not part of the scenario.
  */
+const ICONIFY_API = /^https:\/\/api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)\//
 export class Capture {
   private readonly problemList: string[] = []
   private readonly allowances: RegExp[] = []
@@ -37,7 +38,11 @@ export class Capture {
   /** Starts watching one page. Call it for every extra tab or context page. */
   watch(page: Page, label = 'page') {
     page.on('request', (request: Request) => {
-      this.inFlight.add(request)
+      // The Host loads some icons from the public Iconify API (since before 1.0.74).
+      // Those requests are outside the app and can stay open in the browser for
+      // seconds, so settling does not wait for them. Their failures are still captured.
+      if (!ICONIFY_API.test(request.url()))
+        this.inFlight.add(request)
     })
     page.on('requestfinished', (request: Request) => {
       this.inFlight.delete(request)

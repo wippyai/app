@@ -255,14 +255,15 @@ Session Forms Demo page (`/session-forms-demo`), start a chat with a fixture
 agent from its list, and type the phrases from [Tool approval demo](../README.md#tool-approval-demo).
 They never open the Host dev server on `:5173` directly.
 
-The fixture agents need a `wippy/session` release that has the
-`wippy.session.traits:tool_approval` trait (wippyai/session#121), and the Web
-Host build of MR !67, which has the approval card and is not released yet. Run
-the cells one at a time, because they share one port and one database.
+The current cell needs the Session private-tools rule, the call-details Session,
+and Web Host 1.0.74 or its local build. Set `SESSION_SHOW_TOOL_DETAILS=full`
+in the runtime environment. The cell check requires `tool_approval: 1`,
+`call_details: 1` and `session_show_tool_details: full`. Run cells one at a
+time, because they share one port and one database.
 
 | Cell | Runtime | Host | Playwright environment | Scenarios |
 |---|---|---|---|---|
-| `current` | Session with tool approval, by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it) | Local build of MR !67, served with `pnpm serve` on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15 and 19 |
+| `current` | Session with the private-tools rule and call details, by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); runtime `SESSION_SHOW_TOOL_DETAILS=full` | Host 1.0.74 or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
 | `old-host` | The same Session | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
 | `old-session` | Published `wippy/session` 0.7.0 from `wippy.lock`, no replacement | Local build of MR !67 | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
@@ -271,6 +272,7 @@ Launch a cell from this repository, then run its specs from another shell. The
 
 ```powershell
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:SESSION_SHOW_TOOL_DETAILS = 'full'
 $env:FACADE_URL = 'http://localhost:5173'
 $env:WIPPY_CONFIG = '<workspace.yaml that replaces wippy/session>'
 make.bat run-dev
@@ -302,7 +304,7 @@ the tests of the three files without running them.
 | 9 Reload while waiting | `9. Reload while waiting` | `current` |
 | 10 Two tabs | `10. Two tabs` | `current` |
 | 11 Steering while waiting | `11. Steering while waiting` | `current` |
-| 12 `require: all`, private tool and delegation call | `12. require all` | `current` |
+| 12 `require: all`, private marked tool hidden and blocked, public and delegation calls approved | `12. require all` | `current` |
 | 13 Host chat and an app-owned `<wippy-chat>` | `13. Host chat and an app-owned <wippy-chat>` | `current` |
 | 14 Phone width, 375px | `14. phone width` | `current` |
 | 15 Forged decision from an artifact script | `15. Forged decision from an artifact script` | `current` |
@@ -311,9 +313,37 @@ the tests of the three files without running them.
 | 18 One manual run with a real model | Not a spec. Boot with the `tool-approval-fixtures` profile (the `current` cell) and open a chat with the agent "Tool Approval Real Model" (`app.tool_approval_demo:real_model_agent`, model `deepseek-v4.1-flash`, trait `wippy.session.traits:tool_approval`, tools `lookup_record` and `delete_record`). The demo page lists a fixed set of agents, so start the chat as the page does: in the page's frame (`iframe[name="wippy:page:app.views:session-forms-demo"]`) call `host.startChat(<start_token of this agent from GET /api/v1/agents/list>, { sidebar: false })`. Ask it to look up a record (no card), then to delete it (card; approve), then to delete another one and deny with a reason (the model follows the reason). Take screenshots of each step in light and dark, and read the console and network logs. The run needs the OpenRouter key of the `.env` and costs a few cents | none |
 | 19 Console and network logs, no errors | Every test (see below), and `19. console and network logs` | all |
 
-`tool-approval.spec.ts` also has one `cell check` test that reads
-`GET /api/v1/sessions/capabilities` and expects `tool_approval: 1`, so a run
-against the wrong Session fails at once.
+The fixture tool `write_audit` stays private and marked `approval: required`.
+With approval active it is a configuration error. Bind removes it from the
+model's tools, and it has no card, grant, history row or live event.
+The unmarked private helper `note_internal` returns `{ ran: true, tool,
+record }` to the model. Its name and result stay out of client payloads.
+`all_agent` keeps `require: all`. The new `all_strict_agent` uses the same
+fixture tools and delegates, with `require: all_strict`.
+
+| Phrase | Agent | Expected behavior |
+|---|---|---|
+| `ask everything` | `app.tool_approval_demo:all_agent` | Skips the removed `write_audit` call. The public lookup and delegation ask and run after approval. The assistant confirms the invalid tool did not run. |
+| `internal and public` | `app.tool_approval_demo:agent` (`marked`) | The private helper and public lookup run. Only the public row is visible. |
+| `internal and public` | `app.tool_approval_demo:all_agent` (`all`) | The private helper runs invisibly. The public lookup asks. |
+| `internal and public` | `app.tool_approval_demo:all_strict_agent` | Bind removes the helper. The public lookup still asks and runs. |
+| `retry internal` | `app.tool_approval_demo:all_strict_agent` | Forces a stale helper call alongside a public lookup. After the public call is approved, the script checks the structured private refusal and retries with changed arguments. The second attempt ends the turn with only `I could not complete this request.` |
+
+The generator skips each missing tool and keeps the remaining calls in the
+step. It replies `I can't run that here.` only when no calls remain.
+The strict agent is registered but is outside the demo page's fixed list.
+`openToolApprovalChat` starts it through that page's real agents-list API and
+`host.startChat`, using its start token. No frontend rebuild is needed.
+
+The new tests in `tool-approval.spec.ts` are `private helper under require all`,
+`private helper under require marked`, `private helper under require all_strict`,
+and `private helper under require all_strict: a repeated stale attempt`.
+They check execution through generic assistant replies and public stored rows.
+Every private-invisibility check inspects the DOM, captured WebSocket frames,
+and both REST responses (`sessions/get` and `sessions/messages`), including
+after reload. Scenario 12 uses the same capture checks. Scenario 4 again
+requires `Approve all: this session` and checks that private names stay out
+of the grant projection. Session grants cover only public tools that can ask.
 
 Scenario 19 is built into every test. The `capture` fixture in
 `e2e/helpers/capture.ts` records the console and the network of the test's pages,
@@ -367,10 +397,18 @@ card is still armed, clicks, and expects the card to be gone. It fails when the 
 ever in the phase `failed` or `not_confirmed`. It does not retry: the Host restarts its
 500 ms wait when the buttons move, and Playwright's own scroll right before a click counts
 as a move, which is why the button is scrolled into view first.
+`decideWhenArmed` applies the same wait and failure checks to `send-reason`.
+The call-details `denied-reason` helper uses it after filling the reason.
 
-Decision texts that include a time follow the Host. An approved decision and a
-plain denial read `<label>, <h:mm>` (`withTime` in `e2e/helpers/tool-approval.ts`).
-A denial with a reason, expiry, Stop and a steering message use the label alone.
+Host 1.0.74 renders a decided call as
+`.chat-tool-row.chat-approval-decided`. The collapsed row exposes
+`data-decision`, a status icon with an `aria-label` such as `Approved, done`
+or `Denied`, the tool name, and `.chat-tool-row__note` when needed. Denial
+reasons use curly quotes. Expiry reads `Not run: request expired`.
+The specs open `.chat-tool-row__toggle` before checking decision times,
+`Approved by you`, approval scope or `Decided in another window` in the
+panel. The decision line `.chat-approval-decided__decision` is absent while
+the row is collapsed.
 
 Scenario 15 gives the artifact script the real approval id, digest and revision of the pending request, which the test reads from the stored row, so only the Host's guards can refuse the forged command. The test asserts that the Host socket sent no frame that carries the forged request, that every attempt wrote its line, and that the call is still pending.
 

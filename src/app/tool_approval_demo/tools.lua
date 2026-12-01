@@ -32,6 +32,10 @@ local function write_audit(params: any)
     return ran("write_audit", "entry", params)
 end
 
+local function note_internal(params: any)
+    return ran("note_internal", "entry", params)
+end
+
 -- Phase 0 gallery tools. Only the slow entry imports the time module.
 local function fail_record(_params: any)
     error("TOOL_DETAILS_FIXTURE_FAILURE: The fixture record could not be read. No record was changed.")
@@ -170,6 +174,7 @@ return {
     wire_funds = wire_funds,
     lookup_record = lookup_record,
     write_audit = write_audit,
+    note_internal = note_internal,
     make_forger = make_forger,
     fail_record = fail_record,
     big_result = big_result,
