@@ -1,0 +1,48 @@
+version: "1.0"
+namespace: app.uploads
+
+entries:
+  - name: complete_visual_upload
+    kind: function.lua
+    meta:
+      comment: Completes image files prepared by the Attention visual action
+    source: file://complete_visual_upload.lua
+    modules: []
+    imports: {}
+    method: handler
+
+  - name: attention_visual_png
+    kind: registry.entry
+    meta:
+      type: upload.type
+      title: Attention visual PNG
+      comment: PNG files prepared for review by the Attention visual action
+      tags:
+        - attention
+        - image
+        - upload
+    mime_types:
+      - image/png
+    extensions:
+      - png
+    pipeline:
+      - title: Complete visual upload
+        func: app.uploads:complete_visual_upload
+
+  - name: attention_visual_webp
+    kind: registry.entry
+    meta:
+      type: upload.type
+      title: Attention visual WebP
+      comment: WebP files prepared for review by the Attention visual action
+      tags:
+        - attention
+        - image
+        - upload
+    mime_types:
+      - image/webp
+    extensions:
+      - webp
+    pipeline:
+      - title: Complete visual upload
+        func: app.uploads:complete_visual_upload
