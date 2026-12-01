@@ -86,13 +86,13 @@ function M.llm_usage()
                     { "model_picker", "164px" },
                     { "tokens", "208px" },
                     { "by_day", "388px" },
-                    { "by_model", "340px" }
+                    { "by_model", "420px" }
                 ),
                 lg = {
                     direction = "vertical",
                     children = {
                         row("208px", { "text", "50%" }, { "model_picker", "25%" }, { "tokens", "25%" }),
-                        row("400px", { "by_day", "48%" }, { "by_model", "52%" }),
+                        row("420px", { "by_day", "48%" }, { "by_model", "52%" }),
                     },
                 },
             },
@@ -258,7 +258,7 @@ function M.llm_calls()
                 default = column(
                     { "model_picker", "164px" },
                     { "by_model", "388px" },
-                    { "largest", "308px" },
+                    { "largest", "340px" },
                     { "per_day", "388px" }
                 ),
                 lg = {
@@ -266,7 +266,7 @@ function M.llm_calls()
                     children = {
                         row("164px", { "model_picker", "100%" }),
                         row("388px", { "by_model", "50%" }, { "per_day", "50%" }),
-                        row("320px", { "largest", "100%" }),
+                        row("340px", { "largest", "100%" }),
                     },
                 },
             },
