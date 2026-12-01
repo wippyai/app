@@ -39,8 +39,8 @@ modules:
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
     - name: wippy/dashboards
-      version: 0.0.4
-      hash: f555a70495b5a7430ebadf03f3f7f4c0c0aeb35edb7e40ce21a585b898bd5c07
+      version: 0.0.5
+      hash: 66cb1e2c59f7bd2870cea39eb146888d4f76586f74af38ed28e3e7aabefcb233
     - name: wippy/dataflow
       version: 0.7.35
       hash: 5fcb01e1f5a8b379e167fbf2349bd237fa749c917c24fd54c35f01060b4953ae
