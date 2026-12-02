@@ -351,25 +351,20 @@ for (const { change, before, item, after } of waitingReadSwitches) {
     await gate.wait()
     const action = gate.requests[0]
     // The Session ends a read at its `expires_at`, 2 seconds after it sends it,
-    // so the switch and the release happen at once. The composer label changes
-    // only after the Session confirms the switch.
+    // so the switch and the release happen at once, with no other work between.
+    // The composer label changes only after the Session confirms the switch.
     await attachments.click()
     await (await findVisibleRole(page, 'menuitem', item)).click()
     await expect(attachments).toHaveAttribute('aria-label', after)
-    // The switch did not end the read: the turn still waits for it.
-    expect(sessionTurnMessages(await sessionMessages(page, sent.session_id), sent.persistedMessageId).filter(row => row.data.startsWith('INVENTORY tools='))).toEqual([])
     gate.release()
     const completed = await waitForUiActionResult(page, sent.session_id, 'inspected')
     expect(completed.data.in_reply_to_action_id).toBe(action.data.action_id)
     expect(completed.data).toHaveProperty('inspection')
     expect(await terminalResultsForAction(page, action.data.action_id)).toHaveLength(1)
     const result = await inventoryResult(page, sent)
-    // The browser's answer ended the read. A read that expires gives its result
-    // at or after `expires_at`, so the next model step would start later. Both
-    // times come from the Session's clock.
-    expect(Date.parse(result.reply.date ?? ''), 'the read ended with the browser answer, before its deadline').toBeLessThan(Date.parse(action.data.expires_at))
-    // The Session took the answer while the read waited. If the switch had ended the read
-    // early, the answer would be logged as ignored.
+    // The Session took the answer while the read still waited: the switch did not end it,
+    // and it did not expire. An answer to a read that ended early or expired is logged as
+    // ignored (Session `e44e5f73`).
     await expect.poll(() => uiActionResultLog(sent.session_id), { message: 'one accepted inspected result in the Session log' }).toEqual(['accepted inspected'])
     expect(result.tools).toEqual(expectedTools())
     expect(result.note).toBe(false)
