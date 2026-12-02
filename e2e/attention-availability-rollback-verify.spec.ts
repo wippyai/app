@@ -1,8 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
-import type { CapturedSessionMessage } from './helpers/attention'
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { capturedWireMessages, installAttentionWireTap, openPersistedSession, sessionMessages, sessionTurnMessages, startDeterministicAttentionChat } from './helpers/attention'
+import { findVisibleRole, installAttentionWireTap, openPersistedSession, sendChatMessage, sessionMessages, sessionTurnMessages, startDeterministicAttentionChat } from './helpers/attention'
 import { boot, cell, driverInvocations, inventory, loadState } from './helpers/attention-availability'
 
 test('FR-034 Session 0.7.4 refuses new and seeded all_strict messages before any model call', async ({ page, context }, info) => {
@@ -19,14 +18,12 @@ test('FR-034 Session 0.7.4 refuses new and seeded all_strict messages before any
     const probe = crypto.randomUUID()
     const text = `ATTENTION_ROLLBACK_PROBE:${probe}\n\nattention inventory`
     const seededBefore = expectedSessionId ? await sessionMessages(target, expectedSessionId) : []
-    await composer.fill(text)
-    await composer.press('Enter')
-    let sent: Awaited<ReturnType<typeof capturedWireMessages>>[number] | undefined
-    await expect.poll(async () => {
-      sent = (await capturedWireMessages(target)).find(row => row.type === 'session_message' && row.data.text === text)
-      return Boolean(sent)
-    }).toBe(true)
-    const message = sent! as CapturedSessionMessage
+    // The composer shows its send button only while the session accepts a
+    // message; an Enter before that only shows a warning. A reopened session
+    // can take a moment to get there.
+    await findVisibleRole(target, 'button', 'Send message', 30_000)
+    // sendChatMessage reports the composer and socket state when nothing is sent.
+    const message = await sendChatMessage(target, composer, text)
     if (expectedSessionId) expect(message.session_id).toBe(expectedSessionId)
     // Session 0.7.4 accepts the message and fails the turn at its agent step,
     // before the model call, with a stored turn_failed row (FR-034).
