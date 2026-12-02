@@ -1,14 +1,15 @@
 import type { Locator, Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
 import { findVisibleRole, installAttentionWireTap, openPersistedSession, sendChatMessage, sessionMessages, sessionTurnMessages, startDeterministicAttentionChat } from './helpers/attention'
-import { boot, cell, driverInvocations, inventory, loadState } from './helpers/attention-availability'
+import { authRequest, boot, cell, driverInvocations, inventory, loadState } from './helpers/attention-availability'
+import { expect, test } from './helpers/capture'
 
-test('FR-034 Session 0.7.4 refuses new and seeded all_strict messages before any model call', async ({ page, context }, info) => {
+test('FR-034 Session 0.7.4 rejects agent and stored all_strict before any provider call', async ({ page, context, capture }, info) => {
   test.skip(cell !== 'session074', `${cell}: rollback verify requires Session 0.7.4 on the current cell's seeded database`)
   const state = await loadState(info)
   // A positive control prevents a missing recorder from proving zero calls.
   const control = await boot(page)
+  capture.reset()
   const token = crypto.randomUUID()
   const positive = await inventory(page, control.composer, `ATTENTION_ROLLBACK_PROBE:${token}\n\nattention inventory`)
   expect(await driverInvocations(page, positive.sent.session_id, token)).toBe(1)
@@ -24,7 +25,8 @@ test('FR-034 Session 0.7.4 refuses new and seeded all_strict messages before any
     await findVisibleRole(target, 'button', 'Send message', 30_000)
     // sendChatMessage reports the composer and socket state when nothing is sent.
     const message = await sendChatMessage(target, composer, text)
-    if (expectedSessionId) expect(message.session_id).toBe(expectedSessionId)
+    if (expectedSessionId)
+      expect(message.session_id).toBe(expectedSessionId)
     // Session 0.7.4 accepts the message and fails the turn at its agent step,
     // before the model call, with a stored turn_failed row (FR-034).
     let failure: Awaited<ReturnType<typeof sessionMessages>>[number] | undefined
@@ -46,14 +48,18 @@ test('FR-034 Session 0.7.4 refuses new and seeded all_strict messages before any
   try {
     // Each first message starts in an empty chat surface with the shared login.
     const fresh = await context.newPage()
+    capture.watch(fresh, 'new-strict-session')
     await installAttentionWireTap(fresh)
     await fresh.goto('/home/attention-tracer')
     const composer = await startDeterministicAttentionChat(fresh, 'app.attention_e2e:availability_all_strict')
     await reject(fresh, 'new session first message', composer)
     const seeded = await context.newPage()
+    capture.watch(seeded, 'stored-strict-session')
     await installAttentionWireTap(seeded)
     await seeded.goto('/home/attention-tracer')
-    await reject(seeded, 'seeded session next message', await openPersistedSession(seeded, state.sessionId), state.sessionId)
+    const seededComposer = await openPersistedSession(seeded, state.sessionId)
+    expect((await authRequest(seeded, `/api/v1/sessions/get?session_id=${state.sessionId}`)).session?.current_agent).toBe('app.attention_e2e:availability_marked')
+    await reject(seeded, 'stored all_strict with marked agent', seededComposer, state.sessionId)
   }
   finally {
     const path = info.outputPath('tmp-rollback-refusals.json')

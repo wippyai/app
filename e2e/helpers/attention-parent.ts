@@ -39,7 +39,7 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
   bootErrors.set(page, errors)
   let parentStarted = false
   const requests = new WeakSet<Request>()
-  page.on('request', request => {
+  page.on('request', (request) => {
     if (parentStarted)
       requests.add(request)
   })
@@ -52,16 +52,16 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
       errors.push(safe)
   }
   page.on('pageerror', error => recordError(error.message))
-  page.on('console', message => {
+  page.on('console', (message) => {
     if (message.type() === 'error')
       recordError(message.text())
   })
   page.on('websocket', socket => socket.on('socketerror', error => recordError(`socket ${new URL(socket.url()).origin}${new URL(socket.url()).pathname}: ${error}`)))
-  page.on('response', response => {
+  page.on('response', (response) => {
     if (requests.has(response.request()) && response.status() >= 400)
       recordError(`${response.status()} ${new URL(response.url()).origin}${new URL(response.url()).pathname}`)
   })
-  page.on('requestfailed', request => {
+  page.on('requestfailed', (request) => {
     if (requests.has(request))
       recordError(`${request.failure()?.errorText} ${new URL(request.url()).origin}${new URL(request.url()).pathname}`)
   })
@@ -156,22 +156,24 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
             iconify: cfg.iconify,
             importMap: cfg.importMap,
             theming: cfg.theming,
-            hostConfig: mountedChat ? {
-              ...cfg.hostConfig,
-              layout: {
-                layouts: { default: { direction: innerWidth < 640 ? 'vertical' : 'horizontal', children: [
-                  { panel: 'attention-page', size: '1fr', main: true },
-                  { panel: 'attention-chat', size: '420px', collapsible: true },
-                ] } },
-                panels: {
-                  'attention-page': { kind: 'page', id: 'app.views:attention-tracer' },
-                  'attention-chat': { kind: 'builtin', id: '@HOST/chat-wrapper' },
-                },
-                coordinators: {
-                  compat: { kind: 'builtin', id: '@HOST/compat-coordinator', props: { chatPanel: 'attention-chat', mainPanel: 'attention-page', routeSync: true } },
-                },
-              },
-            } : cfg.hostConfig,
+            hostConfig: mountedChat
+              ? {
+                  ...cfg.hostConfig,
+                  layout: {
+                    layouts: { default: { direction: innerWidth < 640 ? 'vertical' : 'horizontal', children: [
+                      { panel: 'attention-page', size: '1fr', main: true },
+                      { panel: 'attention-chat', size: '420px', collapsible: true },
+                    ] } },
+                    panels: {
+                      'attention-page': { kind: 'page', id: 'app.views:attention-tracer' },
+                      'attention-chat': { kind: 'builtin', id: '@HOST/chat-wrapper', props: { closable: true } },
+                    },
+                    coordinators: {
+                      compat: { kind: 'builtin', id: '@HOST/compat-coordinator', props: { chatPanel: 'attention-chat', mainPanel: 'attention-page', routeSync: true } },
+                    },
+                  },
+                }
+              : cfg.hostConfig,
             context: { resourceId: '', resourceType: 'page', route: '/home/attention-tracer' },
           })
         }
@@ -186,7 +188,7 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
   })
   const host = await getHostRealm(page)
   expect(new URL(host.url()).origin, 'embedded Host uses the gateway origin').toBe(new URL(page.url()).origin)
-  await expect.poll(() => host.evaluate(() => ((window as any).__wippyAttentionE2ESockets ?? []).some((socket: WebSocket) => socket.readyState === WebSocket.OPEN)), { timeout: 5_000, message: 'embedded Host socket connected' }).toBe(true).catch(error => {
+  await expect.poll(() => host.evaluate(() => ((window as any).__wippyAttentionE2ESockets ?? []).some((socket: WebSocket) => socket.readyState === WebSocket.OPEN)), { timeout: 5_000, message: 'embedded Host socket connected' }).toBe(true).catch((error) => {
     throw new Error(`Embedded Host socket unavailable: ${JSON.stringify(errors)}`, { cause: error })
   })
   expect(errors, 'embedded Host boot has no console errors or failed requests').toEqual([])

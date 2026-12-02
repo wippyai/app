@@ -6,8 +6,8 @@ import {
   capturedIncomingPackets,
   capturedUiActionRequests,
   capturedWireMessages,
-  findVisibleTestId,
   findVisibleRole,
+  findVisibleTestId,
   installAttentionWireTap,
   openPersistedSession,
   sendChatMessage,
@@ -18,9 +18,9 @@ import {
   terminalResultsForAction,
   waitForAssistantReply,
   waitForPersistedMessage,
+  waitForReadReport,
   waitForUiActionRequest,
   waitForUiActionResult,
-  waitForReadReport,
 } from './helpers/attention'
 import {
   ACTIONS,
@@ -53,9 +53,11 @@ import {
   socketSend,
   warnSnapshot,
 } from './helpers/attention-availability'
-import { sessionCapabilities } from './helpers/tool-approval'
 import { openAttentionParent } from './helpers/attention-parent'
+import { test as smokeTest } from './helpers/capture'
 import { getHostRealm } from './helpers/login'
+import { expectNoPrivateInFrames, expectNoPrivateValues, subscribePrivateObserver, watchPrivateFrames } from './helpers/private-observer'
+import { sessionCapabilities } from './helpers/tool-approval'
 
 function currentHost() {
   test.skip(cell !== 'current', `${cell}: this mutation scenario runs in current; boot-time and compatibility expectations have separate tests`)
@@ -487,8 +489,10 @@ for (const loss of ['closed-connection', 'reload', 'tab-close'] as const) {
       let report
       let settledAt: number | undefined
       try {
-        if (loss === 'closed-connection') gate.drop()
-        else if (loss === 'reload') await source.reload()
+        if (loss === 'closed-connection')
+          gate.drop()
+        else if (loss === 'reload')
+          await source.reload()
         else await source.close()
         let reply
         if (phrase === 'ATTENTION_READ cursor') {
@@ -525,7 +529,8 @@ for (const loss of ['closed-connection', 'reload', 'tab-close'] as const) {
         await writeFile(path, JSON.stringify({ loss, phrase, sessionId: sent.session_id, userMessageId: sent.persistedMessageId, action: action.data, start, deadline, settledAt, observedAt: Date.now(), report, incoming: await capturedIncomingPackets(observer), history: await sessionMessages(observer, sent.session_id), sourceSockets: source.isClosed() ? [] : await attentionSocketDiagnostics(source) }, null, 2), 'utf8')
         await test.info().attach(`pending-read-${phrase}`, { path, contentType: 'application/json' })
         await observer.close()
-        if (!source.isClosed()) await source.close()
+        if (!source.isClosed())
+          await source.close()
       }
     }
   })
@@ -850,3 +855,162 @@ for (const decision of ['approve', 'deny'] as const) {
     await noPrivateRows(page, sent.session_id)
   })
 }
+
+const MODEL_INSTRUCTIONS = [
+  'Do not call it again',
+  'Follow the user\'s feedback',
+  'Continue with the other tools.',
+  'This tool cannot run here.',
+  NOTE,
+]
+
+smokeTest('S8.3 FR-033 stopping a waiting public card shows the Host not-run note', async ({ page, capture }) => {
+  test.skip(!['current', 'host72', 'host73'].includes(cell), `${cell}: requires new Session and Host 1.0.72, 1.0.73 or current`)
+  const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:agent')
+  capture.reset()
+  const sent = await sendChatMessage(page, composer, `approve one #b10${Date.now()}`)
+  const { findVisible } = await import('./helpers/attention')
+  const { allRanRows, expectRows, SEL } = await import('./helpers/tool-approval')
+  const card = await findVisible(page, root => root.locator(CARD), 'waiting public card')
+  await expect(card).toBeVisible()
+  await (await findVisible(page, root => root.locator(SEL.stop), 'Stop while approval waits')).click()
+  const rows = await expectRows(page, sent.session_id, 'stopped approval settled as not run', rows => rows.length === 1 && rows[0].metadata?.approval?.state === 'cancelled')
+  expect(rows[0].metadata?.approval?.disposition).toBe('not_run')
+  expect(allRanRows(rows)).toHaveLength(0)
+  // chat.toolApproval.decided.cancelled, src/i18n/default/text.json in the
+  // current Host and tags webcomponents-1.0.72 and webcomponents-1.0.73.
+  const note = 'Not run: you stopped the assistant'
+  const decided = await findVisible(page, root => root.locator('.chat-approval-decided'), 'stopped public row')
+  await expect(decided).toContainText(note)
+  await expectNoPrivateInFrames(page, MODEL_INSTRUCTIONS)
+  await capture.settled()
+  await page.reload()
+  await openPersistedSession(page, sent.session_id)
+  await expect(await findVisible(page, root => root.locator('.chat-approval-decided'), 'reloaded stopped row')).toContainText(note)
+  await expectNoPrivateInFrames(page, MODEL_INSTRUCTIONS)
+})
+
+smokeTest('S8.3 FR-033 one response mixes a private helper and public call without client disclosure', async ({ page, capture }) => {
+  test.skip(!['current', 'host72', 'host73'].includes(cell), `${cell}: requires new Session and Host 1.0.72, 1.0.73 or current`)
+  const frames = watchPrivateFrames(page)
+  const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:all_agent')
+  capture.reset()
+  const tag = `b10${Date.now()}`
+  const forbidden = ['note_internal', 'Internal note', `internal-1-${tag}`, 'private_function']
+  const sent = await sendChatMessage(page, composer, `internal and public #${tag}`)
+  const { findVisible } = await import('./helpers/attention')
+  const { approveWhenArmed, expectRows, ranRows } = await import('./helpers/tool-approval')
+  const card = await findVisible(page, root => root.locator(CARD), 'public lookup card in mixed response')
+  await expectNoPrivateInFrames(page, forbidden)
+  expectNoPrivateValues(frames, forbidden)
+  await approveWhenArmed(card)
+  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)
+  expect(reply.data).toBe('Internal helper ran. Public call ran.')
+  const rows = await expectRows(page, sent.session_id, 'only the public lookup ran visibly', rows => ranRows(rows, 'lookup_record').length === 1)
+  expect(rows).toHaveLength(1)
+  await expectNoPrivateInFrames(page, forbidden)
+  await capture.settled()
+  await page.reload()
+  await openPersistedSession(page, sent.session_id)
+  const history = await authRequest(page, `/api/v1/sessions/messages?session_id=${sent.session_id}&limit=100&cursor=`)
+  expect(history.messages.some((row: any) => row.message_id === reply.message_id), 'reloaded REST history contains the completed turn').toBe(true)
+  expectNoPrivateValues([...frames, history], forbidden)
+  await expectNoPrivateInFrames(page, [...forbidden, ...MODEL_INSTRUCTIONS])
+})
+
+smokeTest('E07 hiding mounted chat preserves the pending native card until approval', async ({ page, capture }) => {
+  currentHost()
+  const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:agent', 'mounted')
+  capture.reset()
+  const { findVisible } = await import('./helpers/attention')
+  const { approveWhenArmed, expectRows, ranRows } = await import('./helpers/tool-approval')
+  const sent = await sendChatMessage(page, composer, `approve one #b10${Date.now()}`)
+  const card = await findVisible(page, root => root.locator(CARD), 'native approval card')
+  const before = await expectRows(page, sent.session_id, 'one native request is pending', rows => rows.length === 1 && rows[0].metadata?.approval?.state === 'pending')
+  const approvalId = before[0].metadata!.approval!.approval_id!
+  await card.evaluate((element) => {
+    (window as any).__b10PendingCard = element
+  })
+  const host = await getHostRealm(page)
+  const mounted = await host.locator('textarea.chat-input__textarea').count()
+  // The actual built-in panel Close button collapses the slot without unmounting.
+  await host.locator('.layout-chat-wrapper__close').click()
+  await expect(host.locator('textarea.chat-input__textarea')).toHaveCount(mounted)
+  await expect(composer).toBeHidden()
+  await expect(card).toBeHidden()
+  await page.waitForTimeout(3000)
+  const pending = await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)
+  expect(pending.session.activity).toEqual({ kind: 'awaiting_tool_approval', approval_ids: [approvalId] })
+  await expectRows(page, sent.session_id, 'hidden request is still pending in REST', rows => rows.length === 1 && rows[0].metadata?.approval?.approval_id === approvalId && rows[0].metadata?.approval?.state === 'pending')
+  await showChat(page)
+  await expect(card).toBeVisible()
+  expect(await card.evaluate(element => element === (window as any).__b10PendingCard), 'the same card stayed mounted').toBe(true)
+  await approveWhenArmed(card)
+  await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)
+  const after = await expectRows(page, sent.session_id, 'approved tool ran once', rows => ranRows(rows, 'delete_record').length === 1)
+  expect(after.map(row => row.message_id)).toEqual(before.map(row => row.message_id))
+  expect(after[0].metadata?.approval?.approval_id).toBe(approvalId)
+  expect(ranRows(after, 'delete_record')).toHaveLength(1)
+})
+
+smokeTest('FR-007 SC-001 a second tab and child subscriber receive no private call or timing', async ({ page, context, capture }) => {
+  currentHost()
+  const frames = watchPrivateFrames(page)
+  const { composer } = await boot(page, 'marked', 'app.attention_e2e:privacy_observer_agent')
+  capture.reset()
+  const first = await inventory(page, composer)
+  // The same context reuses the first window's storageState and relay hub.
+  const second = await context.newPage()
+  capture.watch(second, 'private-observer-tab')
+  const secondFrames = watchPrivateFrames(second)
+  await installAttentionWireTap(second)
+  await second.goto('/home/attention-tracer')
+  await openPersistedSession(second, first.sent.session_id)
+  const observer = await subscribePrivateObserver(second, first.sent.session_id)
+  const forbidden = ['private_observer_tool', 'b10_private_observer', 'B10 private observer sentinel', 'B10_PRIVATE_ARGUMENT_61ad', 'B10_PRIVATE_RESULT_49a7', '817263', 'private_function']
+  // This agent has no public tools. Even unnamed tool events and timing fields
+  // would disclose its private execution, so scan for them in every payload.
+  const privatePayloadFields = ['function_call', 'function_success', 'function_error', '"duration_ms"', '"execution_ms"', '"queue_ms"']
+  try {
+    // A public inventory answer proves the child subscription is active before the call.
+    const control = await inventory(page, composer)
+    await expect.poll(async () => (await observer.payloads()).some(value => value.includes(control.reply.message_id))).toBe(true)
+    const baseline = (await observer.payloads()).length
+    const sent = await sendChatMessage(page, composer, 'privacy hold')
+    let callId = ''
+    await expect.poll(async () => {
+      const state = await authRequest(page, `/api/v1/attention-e2e/sessions/${sent.session_id}/consent`)
+      callId = state.call_id ?? ''
+      return state.pending === true && Boolean(callId)
+    }, { message: 'private tool entered and waits at its fixture gate' }).toBe(true)
+    forbidden.push(callId)
+    await expect.poll(async () => (await observer.payloads()).length).toBeGreaterThan(baseline)
+    const assertPrivate = async () => {
+      expectNoPrivateValues([...frames, ...secondFrames, ...await observer.payloads()], [...forbidden, ...privatePayloadFields])
+      for (const target of [page, second]) {
+        const history = await authRequest(target, `/api/v1/sessions/messages?session_id=${sent.session_id}&limit=100&cursor=`)
+        expectNoPrivateValues([history], [...forbidden, ...privatePayloadFields])
+        expect(history.messages.filter((row: any) => ['function', 'private_function', 'delegation'].includes(row.type))).toEqual([])
+        await expectNoPrivateInFrames(target, forbidden)
+        for (const frame of target.frames()) {
+          await expect(frame.locator(CARD)).toHaveCount(0)
+          await expect(frame.locator('.chat-tool-row,.chat-approval-grants')).toHaveCount(0)
+        }
+      }
+    }
+    await assertPrivate()
+    expect((await authRequest(page, `/api/v1/attention-e2e/sessions/${sent.session_id}/consent?call_id=${encodeURIComponent(callId)}`, {})).success).toBe(true)
+    const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)
+    expect(reply.data).toBe('The private fixture finished.')
+    await expect.poll(async () => (await observer.payloads()).some(value => value.includes(reply.message_id))).toBe(true)
+    await assertPrivate()
+    await capture.settled()
+    await page.reload()
+    await openPersistedSession(page, sent.session_id)
+    await assertPrivate()
+  }
+  finally {
+    await observer.stop()
+    await second.close()
+  }
+})

@@ -972,6 +972,19 @@ local function inventory(messages, tools)
 end
 
 local function availability_probe(messages, tools, text)
+    if text == "privacy hold" then
+        local results = turn_function_results(messages)
+        if #results > 0 then
+            if results[1].result ~= "B10_PRIVATE_RESULT_49a7" or results[1].duration_ms ~= 817263 then
+                return fail("B10_PRIVATE_RESULT_MISSING")
+            end
+            return finish("The private fixture finished.")
+        end
+        local call, err = tool_call(messages, tools, "app.attention_e2e:private_observer_tool",
+            "private-observer", { entry = "B10_PRIVATE_ARGUMENT_61ad" })
+        if not call then return fail(err) end
+        return finish("", { call })
+    end
     if text == "attention inventory" then return inventory(messages, tools) end
     if text == "attention delegate" then
         if decode_function_result(messages) then return inventory(messages, tools) end

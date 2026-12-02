@@ -575,6 +575,26 @@ local function define_tests()
             test.eq(leaked.result.content, "ATTENTION_E2E_PROMPT_INERT parts=2 leaked=true")
         end)
 
+        test.it("FR-007 SC-001 calls the private observer and consumes its result without disclosing it", function()
+            local tools = { { name = "b10_private_observer", registry_id = "app.attention_e2e:private_observer_tool" } }
+            local messages = { { role = "user", content = "privacy hold" } }
+            local response = generator.handler({ messages = messages, tools = tools })
+            test.eq(#response.result.tool_calls, 1)
+            local call = response.result.tool_calls[1]
+            test.eq(call.registry_id, "app.attention_e2e:private_observer_tool")
+            test.eq(call.arguments.entry, "B10_PRIVATE_ARGUMENT_61ad")
+            test.eq(response.result.content, "")
+            table.insert(messages, { role = "function_result", content = json.encode({
+                result = "B10_PRIVATE_RESULT_49a7", duration_ms = 817263,
+            }) })
+            local answer = generator.handler({ messages = messages, tools = tools })
+            test.eq(#answer.result.tool_calls, 0)
+            test.eq(answer.result.content, "The private fixture finished.")
+            messages[2].content = json.encode({ status = "expired" })
+            local expired = generator.handler({ messages = messages, tools = tools })
+            test.eq(expired.result.content, "B10_PRIVATE_RESULT_MISSING")
+        end)
+
         test.it("never replays an action result across a later user turn", function()
             local messages = {
                 { role = "user", content = "Click the area I meant" },

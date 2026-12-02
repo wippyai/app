@@ -201,10 +201,12 @@ the users suite needs the database that this command keeps stopped:
 
 ```powershell
 $env:WIPPY_TEST_REQUIRE_CASES = '1'
-wippy test -c -o app:gateway:lifecycle.auto_start=false -o app:db:lifecycle.auto_start=false -o wippy.bootloader:bootloader.service:lifecycle.auto_start=false -o userspace.uploads:recover_pending.service:lifecycle.auto_start=false -o userspace.user.security:token_storage:lifecycle.auto_start=false -- app.attention_e2e
+wippy test -c -o app:gateway:lifecycle.auto_start=false -o app:db:lifecycle.auto_start=false -o userspace.uploads:recover_pending.service:lifecycle.auto_start=false -o userspace.user.security:token_storage:lifecycle.auto_start=false -- app.attention_e2e
 ```
 
-This form needs Wippy runtime `0.3.63a` or later. Older runtimes take the runner
+This form needs Wippy runtime `0.3.63a` or later. Runtime `0.3.69a` refuses to
+stop the bootloader ("startup: complete requires auto_start"), so the command
+leaves it running. Older runtimes take the runner
 name before the filter: `wippy test ... test -- app.attention_e2e`. The command
 exits nonzero when any provider case fails or no case runs. It does not update
 the lock or install a replacement test framework.
@@ -778,9 +780,9 @@ argument. The `-o` parser uses CSV, and the JSON quotes need escaping there.
 The override wins over the Demo dependency's own `attention` value:
 
 ```yaml
-version: "1.0"
+version: '1.0'
 override:
-  "wippy.facade:attention:default": '{"enabled":true,"messageContext":{"enabled":true,"defaultInclude":false},"agentActions":{"enabled":true,"requireConfirmation":true},"visualCapture":{"enabled":true}}'
+  'wippy.facade:attention:default': '{"enabled":true,"messageContext":{"enabled":true,"defaultInclude":false},"agentActions":{"enabled":true,"requireConfirmation":true},"visualCapture":{"enabled":true}}'
 workspace:
   replacements:
     wippy/session: <absolute Session checkout>/src
@@ -809,7 +811,9 @@ $env:WIPPY_LOG_FILE = '<absolute running-cell log path>'
 ```
 
 The coordinator redirects runtime output to `WIPPY_LOG_FILE`; the environment
-variable alone does not configure logging. Append across a restart pair.
+variable alone does not configure logging. In a restart pair, point the verify
+run at the restarted process's own log: it counts only the lines written after
+the restart.
 Tests read only WARN classifications and counts and never attach log contents.
 One notice per group-vector change is mandatory. Physical WARN emission also
 obeys the shared FR-017 limiter, so repeated keys across sessions can be
@@ -890,10 +894,13 @@ pnpm test:e2e:availability
 
 Before rollback seed, the coordinator must prepare the updated test fixtures
 with `make.bat prepare-e2e`. The running cell does not receive fixture edits
-automatically. FR-034 seeds `app.attention_e2e:availability_all_strict` in current
-and verifies both a new session's first message and the seeded session's next
-message on 0.7.4. Both messages must return `tool_approval_config_invalid`, add
-no assistant row and make no deterministic model call. An explicit probe token
+automatically. FR-034 seeds `app.attention_e2e:availability_all_strict` in current,
+switches the same session to `app.attention_e2e:availability_marked`, and completes
+another turn with the stored strict policy still in effect. Verification on
+0.7.4 checks a new strict-agent session and the stored strict session with its
+marked agent still selected. Both messages must return
+`tool_approval_config_invalid`, add no assistant row and make no deterministic
+model call. An explicit probe token
 records provider entry under `e2e/fixtures/app/attention_e2e/generate.lua`.
 The owner-checked `GET /api/v1/attention-e2e/sessions/{id}/driver-calls?token=...`
 returns only the invocation count. A successful marked-agent control must
@@ -927,6 +934,17 @@ and E07 to E18 to test titles. E15 covers tool results, delegation results and
 cross-tab steering continuations.
 The central test map is maintained by the coordinator. Test discovery and
 static checks do not constitute a passing runtime cell.
+
+The B10 tests in `attention-availability.spec.ts` add stopped-card notes and a
+mixed private/public model response for `current`, `host72` and `host73`. E07
+uses the mounted chat's Close control, waits three seconds, checks the same
+pending request in REST, and approves it once. FR-007 SC-001 uses the private
+observer fixture in `current`. It holds the private call at the existing
+owner-checked consent gate while a second tab and child session subscriber
+observe the session. The tests scan complete WebSocket and child payloads and
+check history and every frame during the call, after completion and after a
+reload. Prepare the updated fixtures before these runs. Chromium, Firefox and
+WebKit all run these cases. No extra sign-in is used for observing tabs.
 
 ## Adding tests
 

@@ -30,4 +30,13 @@ local function run(_args)
     return { status = "expired", fixture_consent = false }
 end
 
-return { run = run }
+-- Reuse the owner-checked consent gate to observe a private call in flight.
+-- The model receives these sentinels; no client projection may contain them.
+local function run_private(args)
+    local result, err = run(args)
+    if not result then return nil, err end
+    if result.status ~= "confirmed" then return nil, "private fixture gate expired" end
+    return { result = "B10_PRIVATE_RESULT_49a7", duration_ms = 817263 }
+end
+
+return { run = run, run_private = run_private }
