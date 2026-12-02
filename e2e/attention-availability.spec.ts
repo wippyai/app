@@ -310,41 +310,54 @@ test('S7.7 attachment switch and attention_context_set(false) leave reads availa
   await expectNotices(page, next.sent.session_id, [])
 })
 
-test('FR-030 attachment switch and one-send opt-out keep a waiting read pending and offered', async ({ page }) => {
-  currentHost()
-  const gate = await holdReads(page)
-  const { composer, fixture } = await boot(page)
-  const { enablePointingContext } = await import('./helpers/attention')
-  await enablePointingContext(page)
-  await fixture.leftTarget.hover()
-  const sent = await sendChatMessage(page, composer, 'attention two step')
-  await gate.wait()
-  const action = gate.requests[0]
-  const pending = async () => {
-    expect(await terminalResultsForAction(page, action.data.action_id)).toEqual([])
+const SELECTED = 'Attachments; pointing context selected'
+const waitingReadSwitches = [
+  { change: 'stopping automatic context', before: [], item: 'Stop automatically attaching pointing context', after: 'Attachments' },
+  { change: 'starting automatic context', before: ['Stop automatically attaching pointing context'], item: 'Automatically attach pointing context', after: SELECTED },
+  { change: 'the one-send opt-out', before: [], item: 'Skip pointing context once', after: 'Attachments' },
+] as const
+
+for (const { change, before, item, after } of waitingReadSwitches) {
+  test(`FR-030 ${change} keeps a waiting read pending and offered`, async ({ page }) => {
+    currentHost()
+    const gate = await holdReads(page)
+    const { composer, fixture } = await boot(page)
+    const { enablePointingContext } = await import('./helpers/attention')
+    await enablePointingContext(page)
+    const attachments = await findVisibleRole(page, 'button', /^Attachments/)
+    for (const label of before) {
+      await attachments.click()
+      await (await findVisibleRole(page, 'menuitem', label)).click()
+    }
+    await expect(attachments).toHaveAttribute('aria-label', before.length ? 'Attachments' : SELECTED)
+    await fixture.leftTarget.hover()
+    const sent = await sendChatMessage(page, composer, 'attention two step')
+    await gate.wait()
+    const action = gate.requests[0]
+    // The Session ends a read at its `expires_at`, 2 seconds after it sends it,
+    // so the switch and the release happen at once. The composer label changes
+    // only after the Session confirms the switch.
+    await attachments.click()
+    await (await findVisibleRole(page, 'menuitem', item)).click()
+    await expect(attachments).toHaveAttribute('aria-label', after)
+    // The switch did not end the read: the turn still waits for it.
     expect(sessionTurnMessages(await sessionMessages(page, sent.session_id), sent.persistedMessageId).filter(row => row.data.startsWith('INVENTORY tools='))).toEqual([])
-  }
-  const attachments = await findVisibleRole(page, 'button', /^Attachments/)
-  await attachments.click()
-  await (await findVisibleRole(page, 'menuitem', 'Stop automatically attaching pointing context')).click()
-  await pending()
-  await attachments.click()
-  await (await findVisibleRole(page, 'menuitem', 'Automatically attach pointing context')).click()
-  await pending()
-  await attachments.click()
-  await (await findVisibleRole(page, 'menuitem', 'Skip pointing context once')).click()
-  await pending()
-  gate.release()
-  const completed = await waitForUiActionResult(page, sent.session_id, 'inspected')
-  expect(completed.data.in_reply_to_action_id).toBe(action.data.action_id)
-  expect(completed.data).toHaveProperty('inspection')
-  expect(await terminalResultsForAction(page, action.data.action_id)).toHaveLength(1)
-  const result = await inventoryResult(page, sent)
-  expect(result.tools).toEqual(expectedTools())
-  expect(result.note).toBe(false)
-  await expectNotices(page, sent.session_id, [])
-  await noPrivateRows(page, sent.session_id)
-})
+    gate.release()
+    const completed = await waitForUiActionResult(page, sent.session_id, 'inspected')
+    expect(completed.data.in_reply_to_action_id).toBe(action.data.action_id)
+    expect(completed.data).toHaveProperty('inspection')
+    expect(await terminalResultsForAction(page, action.data.action_id)).toHaveLength(1)
+    const result = await inventoryResult(page, sent)
+    // The browser's answer ended the read. A read that expires gives its result
+    // at or after `expires_at`, so the next model step would start later. Both
+    // times come from the Session's clock.
+    expect(Date.parse(result.reply.date ?? ''), 'the read ended with the browser answer, before its deadline').toBeLessThan(Date.parse(action.data.expires_at))
+    expect(result.tools).toEqual(expectedTools())
+    expect(result.note).toBe(false)
+    await expectNotices(page, sent.session_id, [])
+    await noPrivateRows(page, sent.session_id)
+  })
+}
 
 for (const value of ['default', 'off'] as const) {
   test(`S7.8 ${value} configuration refuses new and already pending reads`, async ({ page }) => {

@@ -254,6 +254,8 @@ export interface CapturedUiActionResult {
 
 export interface PersistedMessage {
   data: string
+  /** When the Session stored the row (RFC 3339, Session clock). */
+  date?: string
   message_id: string
   metadata?: {
     context_attachments?: ContextAttachment[]
