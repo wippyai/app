@@ -371,9 +371,13 @@ test('S7.9 first off turn announces once and WARN names the configuration fix', 
   expect(first.tools).toEqual([ASKS])
   await expectNotices(page, first.sent.session_id, [GROUPS])
   // Read only classification counts; assertion output never contains a log line.
+  // The WARN must belong to this session, and the runtime writes the log after the turn.
   const { readFile } = await import('node:fs/promises')
-  const lines = (await readFile(process.env.WIPPY_LOG_FILE!, 'utf8')).split(/\r?\n/)
-  expect(lines.some(line => /warn/i.test(line) && line.includes('Set enabled: true in the app\'s attention configuration, or remove the Attention trait from the agent.'))).toBe(true)
+  await expect.poll(async () => {
+    const lines = (await readFile(process.env.WIPPY_LOG_FILE!, 'utf8')).split(/\r?\n/)
+    return lines.filter(line => /warn/i.test(line) && line.includes(first.sent.session_id)
+      && line.includes('Set enabled: true in the app\'s attention configuration, or remove the Attention trait from the agent.')).length
+  }, { message: 'exactly one WARN with the configuration fix for this session' }).toBe(1)
 })
 
 for (const loss of ['offline', 'reload', 'tab-close', 'config-off'] as const) {
