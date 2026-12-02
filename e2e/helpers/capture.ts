@@ -14,9 +14,15 @@ import { test as base, expect } from '@playwright/test'
  * fails the test at its end when the list of problems is not empty. That is
  * scenario 19 of EE2-2713: no console errors and no network errors in any run.
  *
- * One kind of failed request is not a problem: `net::ERR_ABORTED`, which the
- * browser reports for a request that its own navigation cancelled (a reload in
- * the middle of a fetch). Everything else is, including a 404.
+ * One kind of failed request is not a problem: a request that the browser's own
+ * navigation cancelled (a reload in the middle of a fetch). Each engine names it
+ * differently (`CANCELLED_REQUEST` below). Everything else is, including a 404.
+ * WebKit also reports a cancelled cross-origin fetch as a page error "<url> due to
+ * access control checks"; that error is not a problem when the same URL was cancelled.
+ *
+ * The sign-in helper wraps `console.error` in an init script, so a browser can name
+ * that script as the source of every `console.error` call. The capture then asks the
+ * frame that logged the message for its address instead (`INIT_SCRIPT_SOURCE`).
  *
  * A test can keep a narrow allowance for a known failure with `allow()` (in force
  * until the teardown check, whenever the line arrives) or remove an already
@@ -27,6 +33,12 @@ import { test as base, expect } from '@playwright/test'
  * errors the login helper classifies) are not part of the scenario.
  */
 const ICONIFY_API = /^https:\/\/api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)\//
+/** A request that the browser cancelled: Chromium, Firefox and WebKit wording. */
+export const CANCELLED_REQUEST = /^(?:net::ERR_ABORTED|NS_BINDING_ABORTED|Load request cancelled)$/
+/** The source a browser gives to code of an init script: Firefox, then WebKit. Chromium gives none. */
+const INIT_SCRIPT_SOURCE = /^(?:debugger eval code|web-inspector:\/\/bootstrap\.js)$/
+/** WebKit's page error for a cross-origin fetch that did not complete. */
+const ACCESS_CONTROL_ERROR = /(https?:\/\/\S+) due to access control checks\.$/m
 export class Capture {
   private readonly problemList: string[] = []
   private readonly allowances: RegExp[] = []
@@ -34,37 +46,63 @@ export class Capture {
   private readonly consoleLines: string[] = []
   private readonly networkLines: string[] = []
   private readonly inFlight = new Set<Request>()
+  private readonly external = new Set<Request>()
+  private readonly cancelledUrls = new Set<string>()
+  /** WebKit access-control page errors, kept until the end, with the URL each one names. */
+  private readonly accessControlErrors: Array<{ problem: string, url: string }> = []
 
   /** Starts watching one page. Call it for every extra tab or context page. */
   watch(page: Page, label = 'page') {
     page.on('request', (request: Request) => {
       // The Host loads some icons from the public Iconify API (since before 1.0.74).
       // Those requests are outside the app and can stay open in the browser for
-      // seconds, so settling does not wait for them. Their failures are still captured.
-      if (!ICONIFY_API.test(request.url()))
+      // seconds, so settling waits for them only when asked. Their failures are still captured.
+      if (ICONIFY_API.test(request.url()))
+        this.external.add(request)
+      else
         this.inFlight.add(request)
     })
     page.on('requestfinished', (request: Request) => {
       this.inFlight.delete(request)
+      this.external.delete(request)
     })
     page.on('console', (message: ConsoleMessage) => {
       // The browser names the script or the resource a message belongs to. It is part of the
       // line, so an allowance can name the URL and not only the text.
-      const source = message.location().url
-      if (source || message.type() !== 'error') {
-        this.recordConsole(label, message, source)
+      const where = message.location().url
+      const source = INIT_SCRIPT_SOURCE.test(where) ? '' : where
+      const args = message.args()
+      const expand = message.type() === 'error' && message.text().includes('JSHandle@') && args.length > 0
+      if ((source || message.type() !== 'error') && !expand) {
+        this.recordConsole(label, message, message.text(), source)
+        return
+      }
+      // Firefox and WebKit print an object argument as `JSHandle@object`. Ask for its text.
+      const text = expand
+        ? Promise.all(args.map(arg => arg.evaluate(value => value instanceof Error
+          ? `${value.name}: ${value.message}`
+          : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)).catch(() => arg.toString()))).then(parts => parts.join(' '))
+        : Promise.resolve(message.text())
+      if (source) {
+        this.lookups.push(text.then(value => this.recordConsole(label, message, value, source)))
         return
       }
       // An error without a source (`console.error(text, error)` in a frame's own code): ask the
       // frame that logged it for its address, through the first argument's handle.
-      const first = message.args()[0]
-      const lookup = (first ? first.evaluate(() => location.href).catch(() => '') : Promise.resolve(''))
-        .then(frame => this.recordConsole(label, message, frame))
+      const first = args[0]
+      const lookup = Promise.all([text, first ? first.evaluate(() => location.href).catch(() => '') : Promise.resolve('')])
+        .then(([value, frame]) => this.recordConsole(label, message, value, frame))
       this.lookups.push(lookup)
     })
     page.on('pageerror', (error: Error) => {
-      this.consoleLines.push(`[${label}] pageerror: ${error.message}`)
-      this.problemList.push(`[${label}] page error: ${error.message}`)
+      // The stack goes to the log only: it names the code that raised the error.
+      this.consoleLines.push(`[${label}] pageerror: ${error.message}${error.stack ? `\n  stack: ${error.stack}` : ''}`)
+      const problem = `[${label}] page error: ${error.message}`
+      const accessControl = ACCESS_CONTROL_ERROR.exec(error.stack ?? '')
+      if (accessControl)
+        this.accessControlErrors.push({ problem, url: accessControl[1] })
+      else
+        this.problemList.push(problem)
     })
     page.on('response', (response: Response) => {
       const status = response.status()
@@ -75,18 +113,21 @@ export class Capture {
     })
     page.on('requestfailed', (request: Request) => {
       this.inFlight.delete(request)
+      this.external.delete(request)
       const failure = request.failure()?.errorText ?? 'unknown failure'
       // The frame that made the request is part of the line: a failure in the Host frame is not
       // the same as one in an isolated artifact frame (`about:srcdoc`).
       const frame = request.frame().url()
       this.networkLines.push(`[${label}] FAILED ${request.method()} ${request.url()} (${failure}) in frame ${frame}`)
-      if (failure !== 'net::ERR_ABORTED')
+      if (CANCELLED_REQUEST.test(failure))
+        this.cancelledUrls.add(request.url())
+      else
         this.problemList.push(`[${label}] request failed: ${request.method()} ${request.url()} (${failure}) in frame ${frame}`)
     })
   }
 
-  private recordConsole(label: string, message: ConsoleMessage, source: string) {
-    const text = source ? `${message.text()} (at ${source})` : message.text()
+  private recordConsole(label: string, message: ConsoleMessage, value: string, source: string) {
+    const text = source ? `${value} (at ${source})` : value
     this.consoleLines.push(`[${label}] ${message.type()}: ${text}`)
     if (message.type() === 'error')
       this.problemList.push(`[${label}] console error: ${text}`)
@@ -110,7 +151,8 @@ export class Capture {
    * arrives late (after the test body) is still covered.
    */
   problems(): string[] {
-    return this.problemList.filter(problem => !this.allowances.some(pattern => pattern.test(problem)))
+    const accessControl = this.accessControlErrors.filter(item => !this.cancelledUrls.has(item.url)).map(item => item.problem)
+    return [...this.problemList, ...accessControl].filter(problem => !this.allowances.some(pattern => pattern.test(problem)))
   }
 
   /**
@@ -141,20 +183,22 @@ export class Capture {
   /**
    * Resolves once no request of a watched page has been in flight for `quietMs`. A test
    * calls it before its own reload or navigation, so the navigation cancels no fetch and a
-   * strict check of failed requests stays meaningful. Throws with the pending URLs when the
-   * page does not settle in `timeoutMs`.
+   * strict check of failed requests stays meaningful. With `external`, it also waits for the
+   * public Iconify requests, which a navigation would otherwise cancel. Throws with the pending
+   * URLs when the page does not settle in `timeoutMs`.
    */
-  async settled(quietMs = 300, timeoutMs = 15_000) {
+  async settled(quietMs = 300, timeoutMs = 15_000, external = false) {
+    const pending = () => external ? [...this.inFlight, ...this.external] : [...this.inFlight]
     const deadline = Date.now() + timeoutMs
     let quietSince = Date.now()
     while (Date.now() < deadline) {
-      if (this.inFlight.size > 0)
+      if (pending().length > 0)
         quietSince = Date.now()
       else if (Date.now() - quietSince >= quietMs)
         return
       await new Promise(resolve => setTimeout(resolve, 50))
     }
-    throw new Error(`Requests still in flight after ${timeoutMs} ms: ${[...this.inFlight].map(request => request.url()).join(', ')}`)
+    throw new Error(`Requests still in flight after ${timeoutMs} ms: ${pending().map(request => request.url()).join(', ')}`)
   }
 
   /** Forgets everything captured so far, problems and logs. */
@@ -162,6 +206,8 @@ export class Capture {
     this.problemList.length = 0
     this.consoleLines.length = 0
     this.networkLines.length = 0
+    this.accessControlErrors.length = 0
+    this.cancelledUrls.clear()
   }
 
   consoleLog(): string {

@@ -110,7 +110,7 @@ export const test = base.extend<{ wire: DetailsWire }>({
     await wire.idle()
     pageWires.delete(page)
     await mkdir(resolve('.local/b3/logs'), { recursive: true })
-    const name = `${CELL}-${info.titlePath.join('-').replace(/[^a-z0-9-]/gi, '_').slice(-150)}-${info.retry}`
+    const name = `${CELL}-${info.project.name}-${info.titlePath.join('-').replace(/[^a-z0-9-]/gi, '_').slice(-150)}-${info.retry}`
     await writeFile(resolve('.local/b3/logs', `${name}.json`), JSON.stringify({ lifecycle: 'completed', frames: wire.frames, bodies: wire.bodies, problems: wire.problems }, null, 2))
     expect(wire.problems, 'no internal fields, private calls, tool_call chunks or unmasked values in any incoming payload').toEqual([])
     expect(capture.networkLog().split('\n').filter(line => line.includes(' FAILED ')), 'no failed requests, including navigation cancellations').toEqual([])
@@ -129,6 +129,8 @@ export async function openDetailsChat(page: Page, capture: Capture, agent: strin
   if (!signedIn) {
     await loginAsAdmin(page)
     await page.waitForLoadState('networkidle')
+    // The next step leaves the home page: let it finish loading, Iconify requests included.
+    await capture.settled(300, 15_000, true)
     capture.reset()
   }
   await page.waitForLoadState('networkidle')
@@ -284,6 +286,16 @@ export async function panelActions(page: Page, row: Locator, expected: string | 
   const dialog = row.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText(expected)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  // WebKit follows Safari: a mouse click does not focus a button, so the dialog has no
+  // focused opener to return to. Chromium and Firefox focus the button on click.
+  if (page.context().browser()?.browserType().name() !== 'webkit')
+    await expect(opener).toBeFocused()
+  // A keyboard user opens the dialog from the focused button and gets focus back on it.
+  await opener.focus()
+  await opener.press('Enter')
+  await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()

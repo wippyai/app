@@ -118,7 +118,7 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
     document.addEventListener('DOMContentLoaded', async () => {
       const response = await fetch('/api/public/facade/config')
       if (!response.ok)
-        throw new Error(`Facade config returned ${response.status()}`)
+        throw new Error(`Facade config returned ${response.status}`)
       const cfg = await response.json()
       const token = JSON.parse(localStorage.getItem('@wippy_token_info') ?? 'null')?.token
       if (!token)

@@ -195,6 +195,9 @@ export type Scope = Page | FrameLocator | Locator
  */
 export async function openToolApprovalChat(page: Page, capture: Capture, registryId: string): Promise<Scope> {
   await loginAsAdmin(page)
+  // Let the home page finish loading first: leaving it earlier cancels its requests, and
+  // Firefox and WebKit then also log errors from the frames that go away.
+  await capture.settled(300, 15_000, true)
   capture.reset()
   // The page has no sidebar entry, so open it by URL.
   await page.goto('/session-forms-demo')

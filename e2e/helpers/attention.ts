@@ -1384,7 +1384,7 @@ export async function composerDiagnostics(page: Page): Promise<ComposerDiagnosti
     for (const handle of handles) {
       const visible = await handle.isVisible().catch(() => false)
       const detail = await handle.evaluate((element, stopSelector) => {
-        const root = element.closest('.chat-input')
+        const root = (element as HTMLTextAreaElement).closest('.chat-input')
         return {
           connected: element.isConnected,
           editable: !(element as HTMLTextAreaElement).disabled && !(element as HTMLTextAreaElement).readOnly,
@@ -1397,7 +1397,7 @@ export async function composerDiagnostics(page: Page): Promise<ComposerDiagnosti
       // The saved locator also matches by placeholder: read its current
       // matches without waiting for that placeholder to return.
       const isOwner = owner
-        ? await owner.composer.evaluateAll((elements, candidate) => elements.includes(candidate), handle).catch(() => false)
+        ? await owner.composer.evaluateAll((elements, candidate) => elements.includes(candidate as HTMLElement), handle).catch(() => false)
         : false
       await handle.dispose()
       diagnostics.push({ connected: false, editable: false, frame: 'unidentified', sendVisible: false, stopVisible: false, ...detail, visible, sessionId: isOwner ? owner?.sessionId : undefined })

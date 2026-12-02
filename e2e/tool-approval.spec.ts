@@ -233,14 +233,13 @@ test.describe('Tool approval, current cell', () => {
     const invoiceCard = cardFor(scope, recordName('inv', 1, tag))
     await expect(deleteCard).toBeVisible({ timeout: 20_000 })
     await expect(invoiceCard).toBeVisible()
-    await settle(invoiceCard)
-    await action(invoiceCard, 'approve').click()
+    await decideWhenArmed(invoiceCard, 'approve')
     await expect(decidedLines(scope)).toHaveCount(1)
 
     // Deny the other call with Stop. The approved peer and the call that
-    // needed no approval must not run either.
-    await settle(deleteCard)
-    await action(deleteCard, 'deny').click()
+    // needed no approval must not run either. The first decision moved this
+    // card, so the click waits until the card is armed again.
+    await decideWhenArmed(deleteCard, 'deny')
     await expect(decidedLines(scope)).toHaveCount(2)
     const denied = scope.locator(`${SEL.decided}[data-decision="denied"]`)
     const approvedNotRun = scope.locator(`${SEL.decided}[data-decision="approved"]`)
@@ -424,8 +423,16 @@ test.describe('Tool approval, current cell', () => {
       new RegExp(String.raw`console error: Access to (?:fetch|XMLHttpRequest) at '${isolatedApiUrl}' from origin 'null' has been blocked by CORS policy.* \(at about:srcdoc\)$`),
       new RegExp(String.raw`console error: Failed to load resource: net::ERR_FAILED \(at ${isolatedApiUrl}\)$`),
       new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(net::ERR_FAILED\) in frame about:srcdoc$`),
-      // The message carries the stack of the page's own code, so it spans lines.
-      /console error: Failed to fetch dataflow data: TypeError: Failed to fetch[\s\S]* \(at about:srcdoc\)$/,
+      // The message carries the stack of the page's own code, so it spans lines. The fetch
+      // error is worded by the browser: Chromium, WebKit, Firefox. WebKit reports this call of
+      // the isolated frame against the chat page that holds it.
+      /console error: Failed to fetch dataflow data: TypeError: (?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)[\s\S]* \(at (?:about:srcdoc|https?:\/\/[^/\s]+\/chat\/[^/\s]+)\)$/,
+      // WebKit words the same refusal as below. Its CORS line has no source; "Origin null"
+      // names the isolated page, the only opaque-origin frame of this run.
+      /console error: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+$/,
+      new RegExp(String.raw`console error: Failed to load resource: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+ \(at ${isolatedApiUrl}\)$`),
+      new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+\) in frame about:srcdoc$`),
+      new RegExp(String.raw`page error: ${isolatedApiUrl} due to access control checks\.$`),
     )
   })
 
@@ -545,7 +552,8 @@ test.describe('Tool approval, current cell', () => {
   })
 
   test.describe('14. phone width', () => {
-    test.use({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+    // Firefox has no mobile emulation (`isMobile`); it still gets the phone viewport and touch.
+    test.use({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: async ({ browserName }, use) => use(browserName !== 'firefox'), deviceScaleFactor: 2 })
 
     test('375px: no horizontal scroll and usable buttons', async ({ page, capture }) => {
       const { tag, scope } = await converse(page, capture, AGENTS.standard, 'approve one')
@@ -621,9 +629,11 @@ test.describe('Tool approval, current cell', () => {
     // the expected outcome of the attack, so it is the one error this test
     // takes out of the capture. Any other error still fails the test.
     expect(text, 'the script\'s own socket was refused').toContain('socket:refused')
-    const refusedSocket = /console error: WebSocket connection to '[^']*\/api\/v1\/ws\/join' failed: HTTP Authentication failed/
+    // Chromium, WebKit and Firefox word the refusal differently. Firefox does not name the status.
+    const refusedSocket = /console error: (?:WebSocket connection to '[^']*\/api\/v1\/ws\/join' failed: (?:HTTP Authentication failed|Unexpected response code: 401)|\[JavaScript Error: "Firefox can.t establish a connection to the server at \S*\/api\/v1\/ws\/join\.")/
     await expect.poll(() => capture.problems().filter(problem => refusedSocket.test(problem)).length, { message: 'the browser logged the refused socket' }).toBeGreaterThan(0)
-    capture.takeExpected(refusedSocket)
+    // Firefox also reports the refused handshake as an HTTP response, before the error.
+    capture.takeExpected(refusedSocket, /\[page\] HTTP 401 GET \S*\/api\/v1\/ws\/join$/)
 
     // The Host sent nothing for the forged command: no frame carries its request
     // id or the approval id as a decision. (The Host's own surface declaration

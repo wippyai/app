@@ -233,8 +233,17 @@ test('injected visibility revision: stale View all response cannot restore clear
   let release!: () => void
   const wait = new Promise<void>(resolve => { release = resolve })
   let requested = false
+  let held = false
   await page.route('**/api/v1/sessions/messages?*', async route => {
-    const response = await route.fetch()
+    // Hold only the View all request. The history reload after the revision change goes to
+    // the network: a second held request can be released by `unrouteAll` while its handler
+    // still fetches, and its own fulfill then fails (seen in WebKit).
+    if (held)
+      return route.fallback()
+    held = true
+    // An uncompressed body: Firefox asks for zstd, which `route.fetch()` passes through
+    // undecoded, and the page would then read compressed bytes.
+    const response = await route.fetch({ headers: { ...route.request().headers(), 'accept-encoding': 'identity' } })
     requested = true
     await wait
     await route.fulfill({ response })
