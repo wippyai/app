@@ -80,7 +80,9 @@ for (const theme of ['light', 'dark'] as const) {
       const wait = new Promise<void>(resolve => { release = resolve })
       let requested = false
       await page.route('**/api/v1/sessions/messages?*', async route => {
-        const response = await route.fetch()
+        // Firefox asks for zstd, which the Playwright request client returns
+        // undecoded, so this one fetch offers the encodings it can decode.
+        const response = await route.fetch({ headers: { ...route.request().headers(), 'accept-encoding': 'gzip, deflate, br' } })
         const body = await response.json()
         requested = true
         await wait

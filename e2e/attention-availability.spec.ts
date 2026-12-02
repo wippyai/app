@@ -56,7 +56,7 @@ import {
 import { openAttentionParent } from './helpers/attention-parent'
 import { test as smokeTest } from './helpers/capture'
 import { getHostRealm } from './helpers/login'
-import { expectNoPrivateInFrames, expectNoPrivateValues, subscribePrivateObserver, watchPrivateFrames } from './helpers/private-observer'
+import { expectNoPrivateInFrames, expectNoPrivateValues, liveReplyText, subscribePrivateObserver, watchPrivateFrames } from './helpers/private-observer'
 import { sessionCapabilities } from './helpers/tool-approval'
 
 function currentHost() {
@@ -904,7 +904,8 @@ smokeTest('S8.3 FR-033 one response mixes a private helper and public call witho
   await expectNoPrivateInFrames(page, forbidden)
   expectNoPrivateValues(frames, forbidden)
   await approveWhenArmed(card)
-  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)
+  // The turn's first assistant row is the tool-call batch and has no text; the answer follows it.
+  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId, message => message.data !== '')
   expect(reply.data).toBe('Internal helper ran. Public call ran.')
   const rows = await expectRows(page, sent.session_id, 'only the public lookup ran visibly', rows => ranRows(rows, 'lookup_record').length === 1)
   expect(rows).toHaveLength(1)
@@ -973,8 +974,11 @@ smokeTest('FR-007 SC-001 a second tab and child subscriber receive no private ca
   const privatePayloadFields = ['function_call', 'function_success', 'function_error', '"duration_ms"', '"execution_ms"', '"queue_ms"']
   try {
     // A public inventory answer proves the child subscription is active before the call.
+    // Live events name a reply by its response_id, so match the turn by its user message id.
     const control = await inventory(page, composer)
-    await expect.poll(async () => (await observer.payloads()).some(value => value.includes(control.reply.message_id))).toBe(true)
+    await expect.poll(async () => liveReplyText(await observer.payloads(), control.sent.persistedMessageId), {
+      message: 'the child subscriber received the control reply live',
+    }).toBe(control.reply.data)
     const baseline = (await observer.payloads()).length
     const sent = await sendChatMessage(page, composer, 'privacy hold')
     let callId = ''
@@ -1000,9 +1004,11 @@ smokeTest('FR-007 SC-001 a second tab and child subscriber receive no private ca
     }
     await assertPrivate()
     expect((await authRequest(page, `/api/v1/attention-e2e/sessions/${sent.session_id}/consent?call_id=${encodeURIComponent(callId)}`, {})).success).toBe(true)
-    const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)
+    const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId, message => message.data !== '')
     expect(reply.data).toBe('The private fixture finished.')
-    await expect.poll(async () => (await observer.payloads()).some(value => value.includes(reply.message_id))).toBe(true)
+    await expect.poll(async () => liveReplyText(await observer.payloads(), sent.persistedMessageId), {
+      message: 'the child subscriber received the final reply live',
+    }).toBe(reply.data)
     await assertPrivate()
     await capture.settled()
     await page.reload()

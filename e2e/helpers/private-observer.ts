@@ -27,6 +27,22 @@ export async function expectNoPrivateInFrames(page: Page, forbidden: string[]) {
   }
 }
 
+/**
+ * The live reply text of one turn, rebuilt from complete topic payloads. Live events name the
+ * reply by the `response_id` of `response_started` (the topic's message segment), not by the
+ * persisted assistant row's `message_id`, so the turn is found through its user message id.
+ */
+export function liveReplyText(payloads: string[], userMessageId: string) {
+  const events = payloads.map(value => JSON.parse(value) as { topic?: string, data?: Record<string, any> })
+  const responses = new Set(events
+    .filter(event => event.data?.type === 'response_started' && event.data.message_id === userMessageId)
+    .map(event => `:message:${event.data!.response_id}`))
+  return events
+    .filter(event => event.data?.type === 'content' && [...responses].some(suffix => event.topic?.endsWith(suffix)))
+    .map(event => String(event.data!.content ?? ''))
+    .join('')
+}
+
 /** Subscribe before submitting the private call; positive controls prove delivery. */
 export async function subscribePrivateObserver(page: Page, sessionId: string) {
   const child = await proxyRealm(page)
