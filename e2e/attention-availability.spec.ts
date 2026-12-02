@@ -722,6 +722,41 @@ test('E11 config off during a real provider stream preserves the answer and chan
   await expectNotices(page, sent.session_id, [GROUPS])
 })
 
+test('SC-006 a request that needs no Attention takes the same turns with Attention unavailable as without the trait', async ({ page, context }) => {
+  test.skip(!['default', 'off'].includes(cell), `${cell}: requires Attention unavailable by configuration in the default or off cell`)
+  const phrase = 'attention inventory'
+  const { composer } = await boot(page, 'marked', 'app.attention_e2e:availability_marked')
+  const attentionTurn = await inventory(page, composer, phrase)
+  expect(attentionTurn.tools).toEqual([ASKS])
+  expect(attentionTurn.note).toBe(true)
+
+  // The second page shares the signed-in context, so it opens the tracer directly.
+  const baselinePage = await context.newPage()
+  await installAttentionWireTap(baselinePage)
+  await baselinePage.goto('/home/attention-tracer')
+  const baselineComposer = await startDeterministicAttentionChat(baselinePage, 'app.attention_e2e:agent_without_attention')
+  const baselineTurn = await inventory(baselinePage, baselineComposer, phrase)
+  expect(baselineTurn.sent.session_id).not.toBe(attentionTurn.sent.session_id)
+  expect(baselineTurn.tools).toEqual([])
+  expect(baselineTurn.note).toBe(false)
+
+  const stepCounts = []
+  for (const [turnPage, turn] of [[page, attentionTurn], [baselinePage, baselineTurn]] as const) {
+    // inventory waits for a persisted answer and an idle session before counting.
+    const history = await sessionMessages(turnPage, turn.sent.session_id)
+    const assistants = sessionTurnMessages(history, turn.sent.persistedMessageId)
+    // Stored call rows have type function (private calls leave none, FR-007).
+    const tools = sessionTurnMessages(history, turn.sent.persistedMessageId, 'function')
+    expect(assistants.map(row => row.data)).toEqual([turn.reply.data])
+    expect(tools).toHaveLength(0)
+    stepCounts.push(assistants.length + tools.length)
+  }
+  expect(stepCounts[0], 'model steps with Attention unavailable match the baseline without the trait').toBe(stepCounts[1])
+  expect(stepCounts[0], 'the inventory probe completes in one model step without tools').toBe(1)
+  await expectNotices(page, attentionTurn.sent.session_id, [GROUPS])
+  await expectNotices(baselinePage, baselineTurn.sent.session_id, [])
+})
+
 test('E16 changing to an agent without Attention removes tools and note without a notice', async ({ page }) => {
   currentHost()
   const { composer } = await boot(page, 'marked', undefined, true)
@@ -772,6 +807,10 @@ for (const decision of ['approve', 'deny'] as const) {
       await expect(decided).toContainText(decision === 'approve' ? /Approved|Ran/ : /Denied|Not run/)
     }
     for (const frame of page.frames()) {
+      // The model instruction of this decision (Session events.lua) never reaches the UI;
+      // the user sees only the card's own "Not run" text.
+      await expect(frame.locator('body')).not.toContainText('Do not call it again with the same arguments')
+      await expect(frame.locator('body')).not.toContainText('Follow the user\'s feedback')
       await expect(frame.locator('body')).not.toContainText('Do not call it again. Continue with the other tools.')
       await expect(frame.locator('body')).not.toContainText(NOTE)
     }

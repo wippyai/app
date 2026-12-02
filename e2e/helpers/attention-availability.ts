@@ -397,14 +397,18 @@ export async function warnSnapshot(sessionId = ''): Promise<WarnSnapshot> {
 }
 
 export async function expectWarnChange(before: WarnSnapshot, sessionId: string, changed: boolean) {
+  // The FR-017 limiter keeps its state in each Session process, so a session's
+  // own first change of a key is never suppressed: a change adds exactly one
+  // WARN for this session (FR-026). The runtime writes the log file after the
+  // turn, so wait for the line instead of reading once.
+  if (changed) {
+    await expect.poll(async () => (await warnSnapshot(sessionId)).session, {
+      message: 'exactly one new WARN for this session reached the log',
+    }).toBe(before.session + 1)
+  }
   const after = await warnSnapshot(sessionId)
-  // The FR-017 limiter is shared across sessions and keys. Exactly one notice
-  // remains mandatory even when a transition's physical WARN is suppressed.
-  expect(after.total - before.total).toBeGreaterThanOrEqual(0)
-  expect(after.total - before.total).toBeLessThanOrEqual(changed ? 1 : 0)
-  if (changed && before.total === 0)
-    expect(after.total).toBe(1)
-  expect(after.session).toBeLessThanOrEqual(changed ? before.session + 1 : before.session)
+  expect(after.session, 'WARN lines of this session').toBe(before.session + (changed ? 1 : 0))
+  expect(after.total - before.total).toBeGreaterThanOrEqual(changed ? 1 : 0)
 }
 
 /**
