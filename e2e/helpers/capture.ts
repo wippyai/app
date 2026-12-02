@@ -18,7 +18,7 @@ import { test as base, expect } from '@playwright/test'
  * navigation cancelled (a reload in the middle of a fetch). Each engine names it
  * differently (`CANCELLED_REQUEST` below). Everything else is, including a 404.
  * WebKit also reports a cancelled cross-origin fetch as a page error "<url> due to
- * access control checks"; that error is not a problem when the same URL was cancelled.
+ * access control checks"; each cancelled request of the same URL covers one such error.
  *
  * The sign-in helper wraps `console.error` in an init script, so a browser can name
  * that script as the source of every `console.error` call. The capture then asks the
@@ -47,7 +47,8 @@ export class Capture {
   private readonly networkLines: string[] = []
   private readonly inFlight = new Set<Request>()
   private readonly external = new Set<Request>()
-  private readonly cancelledUrls = new Set<string>()
+  /** Cancelled requests per URL. Each covers at most one WebKit access-control error. */
+  private readonly cancelledUrls = new Map<string, number>()
   /** WebKit access-control page errors, kept until the end, with the URL each one names. */
   private readonly accessControlErrors: Array<{ problem: string, url: string }> = []
 
@@ -120,7 +121,7 @@ export class Capture {
       const frame = request.frame().url()
       this.networkLines.push(`[${label}] FAILED ${request.method()} ${request.url()} (${failure}) in frame ${frame}`)
       if (CANCELLED_REQUEST.test(failure))
-        this.cancelledUrls.add(request.url())
+        this.cancelledUrls.set(request.url(), (this.cancelledUrls.get(request.url()) ?? 0) + 1)
       else
         this.problemList.push(`[${label}] request failed: ${request.method()} ${request.url()} (${failure}) in frame ${frame}`)
     })
@@ -151,7 +152,15 @@ export class Capture {
    * arrives late (after the test body) is still covered.
    */
   problems(): string[] {
-    const accessControl = this.accessControlErrors.filter(item => !this.cancelledUrls.has(item.url)).map(item => item.problem)
+    // Each cancelled request covers one access-control error for its URL, not every later one.
+    const unused = new Map(this.cancelledUrls)
+    const accessControl = this.accessControlErrors.filter((item) => {
+      const left = unused.get(item.url) ?? 0
+      if (left === 0)
+        return true
+      unused.set(item.url, left - 1)
+      return false
+    }).map(item => item.problem)
     return [...this.problemList, ...accessControl].filter(problem => !this.allowances.some(pattern => pattern.test(problem)))
   }
 

@@ -310,6 +310,22 @@ test('S7.7 attachment switch and attention_context_set(false) leave reads availa
   await expectNotices(page, next.sent.session_id, [])
 })
 
+/**
+ * The Session's log lines for the UI action results of one session, as "accepted <status>"
+ * or "ignored <status>". Since Session `e44e5f73` an answer to an action that already ended
+ * (settled early, or expired) is logged as ignored.
+ */
+async function uiActionResultLog(sessionId: string) {
+  const { readFile } = await import('node:fs/promises')
+  return (await readFile(process.env.WIPPY_LOG_FILE!, 'utf8')).split(/\r?\n/).flatMap((line) => {
+    const match = /\tUI action result (accepted|ignored: the action already ended)\t(\{.*\})\s*$/.exec(line)
+    if (!match)
+      return []
+    const fields = JSON.parse(match[2]) as { session_id?: string, status?: string }
+    return fields.session_id === sessionId ? [`${match[1] === 'accepted' ? 'accepted' : 'ignored'} ${fields.status}`] : []
+  })
+}
+
 const SELECTED = 'Attachments; pointing context selected'
 const waitingReadSwitches = [
   { change: 'stopping automatic context', before: [], item: 'Stop automatically attaching pointing context', after: 'Attachments' },
@@ -352,6 +368,9 @@ for (const { change, before, item, after } of waitingReadSwitches) {
     // at or after `expires_at`, so the next model step would start later. Both
     // times come from the Session's clock.
     expect(Date.parse(result.reply.date ?? ''), 'the read ended with the browser answer, before its deadline').toBeLessThan(Date.parse(action.data.expires_at))
+    // The Session took the answer while the read waited. If the switch had ended the read
+    // early, the answer would be logged as ignored.
+    await expect.poll(() => uiActionResultLog(sent.session_id), { message: 'one accepted inspected result in the Session log' }).toEqual(['accepted inspected'])
     expect(result.tools).toEqual(expectedTools())
     expect(result.note).toBe(false)
     await expectNotices(page, sent.session_id, [])
