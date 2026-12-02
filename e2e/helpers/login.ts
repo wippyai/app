@@ -157,6 +157,11 @@ export async function loginAsAdmin(page: Page) {
   })
 
   await page.goto('/')
+  // The sign-in page attaches its submit handler in an inline script at the end
+  // of the page. Firefox can show the form before that script runs, and a click
+  // then submits the form natively. Wait for the sign-in page to finish loading.
+  await page.getByLabel('Email').waitFor()
+  await page.waitForLoadState('load')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: /sign in/i }).click()

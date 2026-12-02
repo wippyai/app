@@ -1706,8 +1706,9 @@ export async function denyAttentionCaptureProvider(page: Page): Promise<() => Pr
   throw new Error('Host Attention capture provider was not available')
 }
 
-export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell, navigate?: () => Promise<void>): Promise<AttentionFixture> {
-  await loginAsAdmin(page)
+export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell, navigate?: () => Promise<void>, signIn = true): Promise<AttentionFixture> {
+  if (signIn)
+    await loginAsAdmin(page)
   if (navigate)
     await navigate()
   else

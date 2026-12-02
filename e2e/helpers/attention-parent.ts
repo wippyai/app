@@ -76,9 +76,13 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
       })
       return
     }
-    // The built bootstrap resolves this entry from location.href. Redirecting
-    // preserves the built module's relative imports on the facade server.
-    await route.fulfill({ status: 302, headers: { location: `${config.facade_url}/iframe-app.js` } })
+    // The built bootstrap resolves this entry from location.href. Importing the
+    // built entry from the facade server keeps its relative imports there.
+    // Firefox and WebKit cannot fulfill a routed request with a redirect.
+    await route.fulfill({
+      contentType: 'text/javascript',
+      body: `import ${JSON.stringify(`${config.facade_url}/iframe-app.js`)}`,
+    })
   })
   await page.route(`**${HOST_PATH}?waitForCustomConfig`, async (route) => {
     const configResponse = await page.request.get('/api/public/facade/config')

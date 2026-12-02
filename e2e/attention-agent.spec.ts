@@ -1583,11 +1583,17 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     const request = await waitForUiActionRequest(page, command.session_id, 'select')
     expect(request.data.host_instance_id).toBe(ownerHost)
 
-    const otherContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL })
+    // The second tab reuses the owning tab's sign-in, as a second tab of one
+    // browser does. A new password sign-in of the same user replaces the relay
+    // user hub and ends the owning tab's sessions 10 s later (wippyai/userspace#89).
+    const otherContext = await browser.newContext({
+      baseURL: testInfo.project.use.baseURL,
+      storageState: await page.context().storageState(),
+    })
     try {
       const other = await otherContext.newPage()
       await installAttentionWireTap(other)
-      await bootAttentionTracer(other, cell)
+      await bootAttentionTracer(other, cell, undefined, false)
       // The second tab learns its own Host identity from a turn in its own
       // session, then follows the owning session.
       const otherComposer = await startDeterministicAttentionChat(other)
