@@ -36,8 +36,8 @@ modules:
       version: 0.7.39
       hash: 6a49279f5804ced23ed37efbe9df7383fd5afa2e48506c72662e3f194f294958
     - name: wippy/facade
-      version: 0.6.56
-      hash: 0837aba5f292f74865481862468c7db92d0156ce233980ad66813b9f01fbb27a
+      version: 0.6.57
+      hash: 2d1a23267eb8df8f974aafef42e68f2aba1e392aab9f7a68770b73360cd9589c
     - name: wippy/llm
       version: 0.5.30
       hash: 47ac0bc2848f98ccc0342be5fd4410c65f532f40e18c746f92455509bd195b49
