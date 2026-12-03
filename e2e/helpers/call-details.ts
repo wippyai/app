@@ -133,6 +133,11 @@ export async function openDetailsChat(page: Page, capture: Capture, agent: strin
     await capture.settled(300, 15_000, true)
     capture.reset()
   }
+  else {
+    // The next step leaves the current chat. Let its loads finish first, public
+    // Iconify requests included: the navigation would cancel them.
+    await capture.settled(300, 15_000, true)
+  }
   await page.waitForLoadState('networkidle')
   const scope = await getHostFrame(page)
   signedInPages.add(page)
