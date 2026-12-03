@@ -15,6 +15,25 @@ local function chart(data, kind, x, y, label, series)
         options = { kind = kind, label = label } }
 end
 
+-- Rules that serve only this page. The @container rules stay in the theme,
+-- because page CSS accepts @media and @supports only.
+local PAGE_CSS = [[
+[data-page-name="demo-ultraviolet"] [data-tile-name="sessions"] { --uv-support-columns: minmax(0, 1fr); }
+[data-page-name="demo-ultraviolet"] .frame:not(.frame--inline) { margin: calc(var(--dash-frame-margin) - 4px); }
+[data-page-name="demo-ultraviolet"] .frame:not(.frame--inline) .frame__body { padding: calc(var(--dash-frame-padding) + 4px); }
+[data-page-name="demo-ultraviolet"] [data-wippy-panel-mount="daily"]::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: var(--p-content-border-radius);
+  background: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass);
+  box-shadow: var(--uv-card-shadow);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  pointer-events: none;
+}
+]]
+
 function M.spec()
     local data = {}
     local filtered = { summary = true, daily_calls = true, weekly_calls_by_model = true,
@@ -76,6 +95,8 @@ function M.spec()
     }
     tiles.growth.emphasis, tiles.daily.emphasis, tiles.tokens.emphasis = "quiet", "hero", "quiet"
     tiles.tokens.options.size, tiles.tokens.options.unit = "values", " tokens"
+    -- The plot and its context share one surface that the page CSS draws (see PAGE_CSS).
+    tiles.daily.surface = "plain"
     -- The narrative ends with the plots. Support cards share the full board row.
     local analysis = column({
         slot("daily", "388px"),
@@ -115,7 +136,7 @@ function M.spec()
             controls = { "model_picker" } },
         footer = "report",
         params = { model = { type = "select", label = "Model", options = { data = "model_options" } } },
-        data = data, tiles = tiles,
+        data = data, tiles = tiles, style = { css = PAGE_CSS },
         layout = {
             breakpoints = { sm = 364, md = 700, laptop = 1000, lg = 1120, xl = 1144, xxl = 1600 },
             layouts = {

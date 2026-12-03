@@ -219,7 +219,6 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 /* The board supplies these only to the Ultraviolet support frames. */
 .dash-kpi--support { gap: var(--uv-support-gap, 4px); }
 .dash-kpi--support .dash-kpi__details { grid-template-columns: var(--uv-support-columns, repeat(2, minmax(0, 1fr))); }
-.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="sessions"] { --uv-support-columns: minmax(0, 1fr); }
 .dash-kpi--hero .dash-kpi__value--none,
 .dash-kpi.dash-kpi--support .dash-kpi__value--none { font-size: 20px; }
 .dash-kpi--hero .dash-kpi__caption { font-size: 24px; line-height: 1.4; }
@@ -284,29 +283,6 @@ aside[aria-label="App sidebar"] .text-surface-500 {
 @container tile (min-width: 1200px) {
   .dash-stats { padding-block-start: 14px; }
 }
-/* Expand each surface without changing the frame's accounted content size. */
-.board[data-page-url$="/demo_ultraviolet"] .frame:not(.frame--inline) { margin: calc(var(--dash-frame-margin) - 4px); }
-/* Keep margin plus padding unchanged for both versioned and legacy frames. */
-.board[data-page-url$="/demo_ultraviolet"] .frame:not(.frame--inline) .frame__body { padding: calc(var(--dash-frame-padding) + 4px); }
-/* The plot and its context now share one tile and one surface. */
-.board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily"]::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border-radius: var(--p-content-border-radius);
-  background: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass);
-  box-shadow: var(--uv-card-shadow);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  pointer-events: none;
-}
-.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"] {
-  background: transparent !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"]::before { display: none; }
 @container board (min-width: 1000px) {
   /* Join the quiet narrative without changing either tile's size claim.
      The notes reuse the growth footer and the two inner frame insets. */
