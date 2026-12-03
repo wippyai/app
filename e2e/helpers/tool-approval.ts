@@ -9,7 +9,8 @@ import { sessionMessages } from './session-messages'
  * Helpers of the tool approval specs (`e2e/tool-approval*.spec.ts`).
  *
  * The selectors and texts below belong to the Wippy Web Host approval card.
- * Card hooks come from Host commit 3583fc38 (MR !67). Decided-row hooks follow
+ * Card hooks come from Host commit 3583fc38 (MR !67, released in Web Host
+ * 1.0.72). Decided-row hooks follow
  * Host 1.0.74, shared/ui/call-details/tool-call-row.vue. Change the selectors
  * here when the Host changes.
  */

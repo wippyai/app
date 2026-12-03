@@ -257,6 +257,11 @@ Session Forms Demo page (`/session-forms-demo`), start a chat with a fixture
 agent from its list, and type the phrases from [Tool approval demo](../README.md#tool-approval-demo).
 They never open the Host dev server on `:5173` directly.
 
+Basic tool approval is released in `wippy/session` 0.7.3 and Web Host 1.0.72.
+The default lock pins Session 0.7.4 and facade 0.6.56, which loads Web Host
+1.0.73. The current cell below also tests private tools and call details, so it
+uses the workspace replacements and newer Host listed in the table.
+
 The current cell needs the Session private-tools rule, the call-details Session,
 and Web Host 1.0.74 or its local build. Set `SESSION_SHOW_TOOL_DETAILS=full`
 in the runtime environment. The cell check requires `tool_approval: 1`,
@@ -267,7 +272,7 @@ time, because they share one port and one database.
 |---|---|---|---|---|
 | `current` | Session with the private-tools rule and call details, by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); runtime `SESSION_SHOW_TOOL_DETAILS=full` | Host 1.0.74 or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
 | `old-host` | The same Session | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
-| `old-session` | Published `wippy/session` 0.7.0 from `wippy.lock`, no replacement | Local build of MR !67 | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
+| `old-session` | The published `wippy/session` 0.7.0, the last Session without approval, with no workspace replacement: set its `version` in `wippy.lock` to `0.7.0` and run `wippy install --refresh wippy/session` before the launch | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
 Launch a cell from this repository, then run its specs from another shell. The
 `current` cell, for example:
@@ -289,9 +294,11 @@ pnpm test:e2e:tool-approval -- --project=chromium
 
 For `old-host`, launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
-`old-session`, launch without the workspace file and run with
-`TOOL_APPROVAL_CELL=old-session`. `pnpm test:e2e:tool-approval -- --list` shows
-the tests of the three files without running them.
+`old-session`, clear `WIPPY_CONFIG` to disable the current-cell Session replacement.
+Pin `wippy/session` to 0.7.0 as the table says, launch, and run
+with `TOOL_APPROVAL_CELL=old-session`. Restore the lock afterwards
+(`git checkout -- wippy.lock`). `pnpm test:e2e:tool-approval -- --list` shows the
+tests of the three files without running them.
 
 | Scenario of EE2-2713 | Test (title starts with) | Cell |
 |---|---|---|
@@ -376,11 +383,6 @@ tab. Other errors still fail the test. A console error ends with
   `components/list` URLs and the failed requests of the `about:srcdoc` frame. A failed
   request of the Host frame (for example the Host's own `components/list`) is not
   covered and fails the test. EE2-2915 removes the allowance.
-- Scenario 13 (`capture.allow`, known Host and runtime gap): the Components page of
-  the main app embeds two pages through `GET /api/public/pages/{id}`, which no module
-  serves and runtime 0.3.66a answers with 404. The allowance covers only the
-  `app-page` tab and the two page ids. Remove the allowance when the Host stops
-  calling that route.
 
 `capture.allow(...patterns)` is in force until the check at teardown, so a line that
 arrives late is covered; `capture.takeExpected(...patterns)` removes only lines that

@@ -23,8 +23,9 @@ import {
 /**
  * Tool approval, scenario 17 of EE2-2713: an old Session with the new Host.
  *
- * The app uses the published wippy/session 0.7.0 with no replacement, so the
- * Session has no tool approval capability. The new Host must show no change:
+ * The app runs the published wippy/session 0.7.0 (the last Session without
+ * tool approval, pinned in wippy.lock for this cell only), so the Session has
+ * no tool approval capability. The new Host must show no change:
  * no approval UI and no approval command on the wire. The agent is the plain
  * fixture agent, because the others need the approval trait, which an old
  * Session does not have.
