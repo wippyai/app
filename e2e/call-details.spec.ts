@@ -182,6 +182,29 @@ test('hidden error: result full cannot disclose an error at none', async ({ page
   await sessionRead(page, 'get')
 })
 
+test('the status icon slot keeps its size, so the details toggle does not move while an icon loads', async ({ page, capture }) => {
+  // A status icon renders nothing until Iconify delivers it, and the failed icon
+  // is fetched when the call fails. Emptying the slot within one synchronous
+  // layout pass shows the row as it is while that icon loads.
+  const scope = await openDetailsChat(page, capture)
+  const row = await phrase(page, scope, 'hidden error', 'failed')
+  await expect(row.locator(`${D.icon} svg`)).toBeVisible()
+  const place = await row.evaluate((element, selectors) => {
+    const toggle = element.querySelector(selectors.toggle)!
+    const icon = element.querySelector(selectors.icon)!
+    const x = () => Math.round(toggle.getBoundingClientRect().x * 100) / 100
+    const loaded = x()
+    const content = [...icon.childNodes]
+    for (const node of content) icon.removeChild(node)
+    const loading = x()
+    for (const node of content) icon.appendChild(node)
+    return { loaded, loading, restored: x() }
+  }, { toggle: D.toggle, icon: D.icon })
+  expect(place.loading, 'the toggle keeps its place while the status icon is missing').toBe(place.loaded)
+  expect(place.restored).toBe(place.loaded)
+  await expand(row)
+})
+
 test('summary approval after decision: summary remains, full argument copies are absent', async ({ page, capture }) => {
   const scope = await openDetailsChat(page, capture, SUMMARY_AGENT)
   await sendMessage(scope, `approve one #${newTag()}`)
