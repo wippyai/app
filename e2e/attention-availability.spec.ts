@@ -1011,9 +1011,32 @@ smokeTest('FR-007 SC-001 a second tab and child subscriber receive no private ca
     }).toBe(reply.data)
     await assertPrivate()
     await capture.settled()
+    for (const [source, payloads] of [
+      ['first tab', async () => frames],
+      ['second tab', async () => secondFrames],
+      ['child subscriber', () => observer.payloads()],
+    ] as const) {
+      await expect.poll(async () => liveReplyText(await payloads(), sent.persistedMessageId), {
+        message: `${source} received the final answer in the turn's response`,
+      }).toBe(reply.data)
+      const starts = (await payloads())
+        .map(value => JSON.parse(value) as { data?: { type?: string, message_id?: string } })
+        .filter(event => event.data?.type === 'response_started' && event.data.message_id === sent.persistedMessageId)
+      expect(starts, `${source} received exactly one response start for the turn`).toHaveLength(1)
+    }
     await page.reload()
     await openPersistedSession(page, sent.session_id)
     await assertPrivate()
+    for (const target of [page, second]) {
+      const history = await sessionMessages(target, sent.session_id)
+      const start = history.findIndex(row => row.message_id === sent.persistedMessageId)
+      expect(start, 'reloaded REST history contains the turn user message').toBeGreaterThanOrEqual(0)
+      const turn = history.slice(start).map(({ message_id, type, data }) => ({ message_id, type, data }))
+      expect(turn, 'the turn contains only its user row and final answer, with no empty assistant or private row').toEqual([
+        { message_id: sent.persistedMessageId, type: 'user', data: 'privacy hold' },
+        { message_id: reply.message_id, type: 'assistant', data: reply.data },
+      ])
+    }
   }
   finally {
     await observer.stop()
