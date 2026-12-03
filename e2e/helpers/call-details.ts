@@ -1,8 +1,7 @@
-import type { Locator, Page, WebSocketRoute } from '@playwright/test'
+import type { Locator, Page, TestInfo, WebSocketRoute } from '@playwright/test'
 import type { Capture } from './capture'
 import type { Scope } from './tool-approval'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
 import { test as base, expect } from './capture'
 import { getHostFrame, loginAsAdmin, pageIframeSelector } from './login'
 import { AGENTS, action, approveWhenArmed, cards, decideWhenArmed, FIXTURES_ON, FIXTURES_SKIP_REASON, newTag, SEL, sendMessage, sessionCapabilities, sessionIdOf, settle } from './tool-approval'
@@ -109,9 +108,9 @@ export const test = base.extend<{ wire: DetailsWire }>({
     await page.waitForLoadState('networkidle')
     await wire.idle()
     pageWires.delete(page)
-    await mkdir(resolve('.local/b3/logs'), { recursive: true })
-    const name = `${CELL}-${info.project.name}-${info.titlePath.join('-').replace(/[^a-z0-9-]/gi, '_').slice(-150)}-${info.retry}`
-    await writeFile(resolve('.local/b3/logs', `${name}.json`), JSON.stringify({ lifecycle: 'completed', frames: wire.frames, bodies: wire.bodies, problems: wire.problems }, null, 2))
+    const payloads = info.outputPath('payloads.json')
+    await writeFile(payloads, JSON.stringify({ frames: wire.frames, bodies: wire.bodies, problems: wire.problems }, null, 2), 'utf8')
+    await info.attach('payloads', { path: payloads, contentType: 'application/json' })
     expect(wire.problems, 'no internal fields, private calls, tool_call chunks or unmasked values in any incoming payload').toEqual([])
     expect(capture.networkLog().split('\n').filter(line => line.includes(' FAILED ')), 'no failed requests, including navigation cancellations').toEqual([])
   }, { auto: true }],
@@ -491,31 +490,41 @@ export async function measure(element: Locator) {
   })
 }
 
-export async function shot(page: Page, shots: Shot[], state: string, group: string, width: number, theme: string, element: Locator, injected = false, capture?: Capture) {
-  await mkdir(resolve('.local/b3/visual'), { recursive: true })
+export async function shot(page: Page, info: TestInfo, shots: Shot[], state: string, group: string, width: number, theme: string, element: Locator, injected = false, capture?: Capture) {
+  await mkdir(info.outputPath('visual'), { recursive: true })
   await element.scrollIntoViewIfNeeded()
   if (await element.locator(D.icon).count()) await expect(element.locator(`${D.icon} svg`).first()).toBeVisible()
   await element.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   const file = `${state}-${width}-${theme}.png`
   const measurements = await measure(element)
-  await element.screenshot({ path: resolve('.local/b3/visual', file) })
+  const path = info.outputPath('visual', file)
+  await element.screenshot({ path })
+  await info.attach(state, { path, contentType: 'image/png' })
   await capture?.idle()
   const problems = capture ? [...capture.problems(), ...capture.networkLog().split('\n').filter(line => line.includes(' FAILED '))] : []
   shots.push({ state, group, width, theme, injected, file, problems, measurements })
-  await writeFile(resolve('.local/b3/visual/index.json'), JSON.stringify({ lifecycle: 'in-progress', shots }, null, 2))
+  await writeFile(info.outputPath('visual-index.json'), JSON.stringify({ shots }, null, 2), 'utf8')
 }
 
 /** Build sheets from PNGs, using a separate blank page with no app traffic. */
-export async function sheets(page: Page, shots: Shot[]) {
-  await mkdir(resolve('.local/b3/sheets'), { recursive: true })
+export async function sheets(page: Page, info: TestInfo, shots: Shot[]) {
+  await mkdir(info.outputPath('sheets'), { recursive: true })
   const gallery = await page.context().newPage()
-  await gallery.setViewportSize({ width: 1600, height: 1000 })
-  for (const group of new Set(shots.map(shot => shot.group))) {
-    const images = await Promise.all(shots.filter(shot => shot.group === group).map(async shot => ({ ...shot, data: (await readFile(resolve('.local/b3/visual', shot.file))).toString('base64') })))
-    await gallery.setContent(`<html lang="en"><meta charset="utf-8"><style>body{margin:24px;font:16px/1.5 Arial;color:#171717;background:#eee}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}figure{margin:0;padding:12px;background:#fff}img{display:block;max-width:100%;height:auto}figcaption{margin-bottom:8px}</style><body><h1>Call details: ${group}</h1><div class="grid">${images.map(shot => `<figure><figcaption>${shot.state}, ${shot.width} px, ${shot.theme}${shot.injected ? ', injected' : ''}</figcaption><img alt="${shot.state}" src="data:image/png;base64,${shot.data}"></figure>`).join('')}</div></body></html>`)
-    await gallery.locator('img').evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())))
-    await gallery.screenshot({ path: resolve('.local/b3/sheets', `${group}.png`), fullPage: true })
+  try {
+    await gallery.setViewportSize({ width: 1600, height: 1000 })
+    for (const group of new Set(shots.map(shot => shot.group))) {
+      const images = await Promise.all(shots.filter(shot => shot.group === group).map(async shot => ({ ...shot, data: (await readFile(info.outputPath('visual', shot.file))).toString('base64') })))
+      await gallery.setContent(`<html lang="en"><meta charset="utf-8"><style>body{margin:24px;font:16px/1.5 Arial;color:#171717;background:#eee}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}figure{margin:0;padding:12px;background:#fff}img{display:block;max-width:100%;height:auto}figcaption{margin-bottom:8px}</style><body><h1>Call details: ${group}</h1><div class="grid">${images.map(shot => `<figure><figcaption>${shot.state}, ${shot.width} px, ${shot.theme}${shot.injected ? ', injected' : ''}</figcaption><img alt="${shot.state}" src="data:image/png;base64,${shot.data}"></figure>`).join('')}</div></body></html>`)
+      await gallery.locator('img').evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())))
+      const path = info.outputPath('sheets', `${group}.png`)
+      await gallery.screenshot({ path, fullPage: true })
+      await info.attach(`contact-sheet-${group}`, { path, contentType: 'image/png' })
+    }
   }
-  await gallery.close()
-  await writeFile(resolve('.local/b3/visual/index.json'), JSON.stringify({ lifecycle: 'completed', shots }, null, 2))
+  finally {
+    await gallery.close()
+    const index = info.outputPath('visual-index.json')
+    await writeFile(index, JSON.stringify({ shots }, null, 2), 'utf8')
+    await info.attach('visual-index', { path: index, contentType: 'application/json' })
+  }
 }

@@ -39,6 +39,9 @@ export const CANCELLED_REQUEST = /^(?:net::ERR_ABORTED|NS_BINDING_ABORTED|Load r
 const INIT_SCRIPT_SOURCE = /^(?:debugger eval code|web-inspector:\/\/bootstrap\.js)$/
 /** WebKit's page error for a cross-origin fetch that did not complete. */
 const ACCESS_CONTROL_ERROR = /(https?:\/\/\S+) due to access control checks\.$/m
+const pageCaptures = new WeakMap<Page, Capture>()
+export const captureFor = (page: Page) => pageCaptures.get(page)
+
 export class Capture {
   private readonly problemList: string[] = []
   private readonly allowances: RegExp[] = []
@@ -51,9 +54,18 @@ export class Capture {
   private readonly cancelledUrls = new Map<string, number>()
   /** WebKit access-control page errors, kept until the end, with the URL each one names. */
   private readonly accessControlErrors: Array<{ problem: string, url: string }> = []
+  private readonly watched = new WeakSet<Page>()
+  private readonly watchedSockets = new WeakSet<Page>()
+  private readonly labels = new WeakMap<Page, string>()
+
+  labelFor(page: Page) { return this.labels.get(page) }
 
   /** Starts watching one page. Call it for every extra tab or context page. */
   watch(page: Page, label = 'page') {
+    if (this.watched.has(page)) return
+    this.watched.add(page)
+    this.labels.set(page, label)
+    pageCaptures.set(page, this)
     page.on('request', (request: Request) => {
       // The Host loads some icons from the public Iconify API (since before 1.0.74).
       // Those requests are outside the app and can stay open in the browser for
@@ -127,6 +139,19 @@ export class Capture {
     })
   }
 
+  /** Opt in when a suite also asserts WebSocket transport failures. */
+  watchSockets(page: Page) {
+    if (this.watchedSockets.has(page)) return
+    this.watchedSockets.add(page)
+    const label = this.labelFor(page)
+    if (!label) throw new Error('Watch the page before watching its sockets')
+    page.on('websocket', socket => socket.on('socketerror', (error) => {
+      const problem = `[${label}] socket error: ${socket.url()} (${error})`
+      this.networkLines.push(problem)
+      this.problemList.push(problem)
+    }))
+  }
+
   private recordConsole(label: string, message: ConsoleMessage, value: string, source: string) {
     const text = source ? `${value} (at ${source})` : value
     this.consoleLines.push(`[${label}] ${message.type()}: ${text}`)
@@ -174,6 +199,11 @@ export class Capture {
    */
   allow(...patterns: RegExp[]) {
     this.allowances.push(...patterns)
+  }
+
+  allowNamed(name: string, ...patterns: RegExp[]) {
+    this.networkLines.push(`[capture] allowance: ${name}`)
+    this.allow(...patterns)
   }
 
   /**
@@ -250,6 +280,20 @@ export const test = base.extend<{ capture: Capture }>({
     expect(capture.problems(), 'console errors, page errors, failed requests and HTTP errors').toEqual([])
   }, { auto: true }],
 })
+
+/** Only the named forced-loss step may tolerate errors on its Session socket. */
+export function allowAttentionConnectionLoss(page: Page, reason: 'forced-close' | 'forced-reload' | 'forced-tab-close') {
+  const capture = captureFor(page)
+  if (!capture) throw new Error(`${reason} requires the capture fixture`)
+  const origin = new URL(page.url()).origin.replace(/^http/, 'ws').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const label = capture.labelFor(page)!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // Keep the socket URL in each pattern. HTTP failures, unrelated console errors,
+  // and sockets of another origin or path must still fail teardown.
+  capture.allowNamed(`Attention ${reason} on ${capture.labelFor(page)}`,
+    new RegExp(`^\\[${label}\\] socket error: ${origin}/api/v1/ws/join(?:\\?[^ ]*)? \\(.*\\)$`),
+    new RegExp(`^\\[${label}\\] console error: WebSocket (?:connection to|network error:).*${origin}/api/v1/ws/join(?:[?'" :]|$)`),
+  )
+}
 
 /** The text of every message a page's WebSockets sent, in order. */
 export function recordSentFrames(page: Page): string[] {

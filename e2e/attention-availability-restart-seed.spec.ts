@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './helpers/attention-capture'
 import { boot, cell, expectNotices, GROUPS, inventory, OFF, saveState, setAttention, warnSnapshot } from './helpers/attention-availability'
 
 test('S7.3 seeds the durable off announcement before the coordinator restarts Session', async ({ page }, info) => {

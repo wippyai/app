@@ -156,9 +156,13 @@ export async function inventory(page: Page, composer: Locator, phrase = 'attenti
   return { ...result, sent }
 }
 
-export async function inventoryResult(page: Page, sent: Pick<AcknowledgedSessionMessage, 'session_id' | 'persistedMessageId'>) {
-  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId, row => row.data.startsWith('INVENTORY tools='))
-  const match = /^INVENTORY tools=(\S*) note=(yes|no)$/.exec(reply.data)
+export async function inventoryResult(page: Page, sent: Pick<AcknowledgedSessionMessage, 'session_id' | 'persistedMessageId'>, deadline?: number) {
+  if (deadline !== undefined)
+    expect(Date.now(), 'inconclusive: the held read deadline passed before waiting for its inventory reply').toBeLessThan(deadline)
+  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId, row => row.data.startsWith('INVENTORY tools='), deadline === undefined ? 30_000 : Math.max(1, deadline - Date.now()))
+  if (deadline !== undefined)
+    expect(Date.now(), 'the inventory reply must arrive before the held read expires; normal expiry does not prove config-off settlement').toBeLessThan(deadline)
+  const match = /^INVENTORY tools=(\S*) note=(yes|no)(?: read_status=(\S+) read_reason=(\S+))?$/.exec(reply.data)
   expect(match, 'deterministic inventory, with no tool-missing/provider failure').not.toBeNull()
   const tools = match![1] ? match![1].split(',') : []
   expect(tools).toEqual([...new Set(tools)].sort())
@@ -166,7 +170,7 @@ export async function inventoryResult(page: Page, sent: Pick<AcknowledgedSession
   await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)).session?.status, {
     message: 'inventory turn completed before the next browser input',
   }).toBe('idle')
-  return { tools, note: match![2] === 'yes', reply }
+  return { tools, note: match![2] === 'yes', reply, readStatus: match![3], readReason: match![4] }
 }
 
 export function expectedTools(missing: readonly Group[] = [], level: Level = 'marked', publicSurface = true) {
@@ -387,7 +391,8 @@ export async function driverInvocations(page: Page, sessionId: string, token: st
 }
 
 export interface WarnSnapshot { total: number, session: number }
-export async function warnSnapshot(sessionId = ''): Promise<WarnSnapshot> {
+export async function warnSnapshot(sessionId = '', page?: Page): Promise<WarnSnapshot> {
+  if (page) await flushAvailabilityLog(page, sessionId)
   const file = process.env.WIPPY_LOG_FILE
   if (!file || !isAbsolute(file))
     throw new Error('WIPPY_LOG_FILE must name the running cell log with an absolute path')
@@ -396,7 +401,24 @@ export async function warnSnapshot(sessionId = ''): Promise<WarnSnapshot> {
   return { total: lines.length, session: lines.filter(line => line.includes(sessionId)).length }
 }
 
-export async function expectWarnChange(before: WarnSnapshot, sessionId: string, changed: boolean) {
+export async function flushAvailabilityLog(page: Page, sessionId: string) {
+  await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${sessionId}`)).session?.status, {
+    message: 'the Session finished the turn before the ordered log marker',
+  }).toBe('idle')
+  // The completed turn precedes this endpoint's marker in the runtime log sink.
+  // Seeing the marker in the file establishes that earlier log writes arrived.
+  const result = await authRequest(page, `/api/v1/attention-e2e/sessions/${sessionId}/log-barrier`, {})
+  expect(result.success, 'the owner-checked fixture log barrier succeeded').toBe(true)
+  expect(result.marker).toMatch(/^attention-e2e-log-barrier:[0-9a-f-]{36}$/)
+  const file = process.env.WIPPY_LOG_FILE
+  if (!file || !isAbsolute(file))
+    throw new Error('WIPPY_LOG_FILE must name the running cell log with an absolute path')
+  await expect.poll(async () => (await readFile(file, 'utf8')).includes(result.marker), {
+    message: 'the ordered fixture marker reached WIPPY_LOG_FILE before counting WARNs',
+  }).toBe(true)
+}
+
+export async function expectWarnChange(page: Page, before: WarnSnapshot, sessionId: string, changed: boolean) {
   // The FR-017 limiter keeps its state in each Session process, so a session's
   // own first change of a key is never suppressed: a change adds exactly one
   // WARN for this session (FR-026). The runtime writes the log file after the
@@ -406,6 +428,7 @@ export async function expectWarnChange(before: WarnSnapshot, sessionId: string, 
       message: 'exactly one new WARN for this session reached the log',
     }).toBe(before.session + 1)
   }
+  await flushAvailabilityLog(page, sessionId)
   const after = await warnSnapshot(sessionId)
   expect(after.session, 'WARN lines of this session').toBe(before.session + (changed ? 1 : 0))
   expect(after.total - before.total).toBeGreaterThanOrEqual(changed ? 1 : 0)
@@ -457,7 +480,7 @@ export async function holdReads(page: Page, holdInspection = true) {
     })
   })
   return {
-    wait: () => expect.poll(() => held, { message: 'real inspection request is pending' }).toBe(true),
+    wait: () => expect.poll(() => held, { intervals: [10, 25, 50], message: 'real inspection request is pending' }).toBe(true),
     requests,
     pause: () => { holdInspection = true },
     release: () => { for (const send of pending.splice(0)) send() },

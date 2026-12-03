@@ -4,17 +4,18 @@ import { D, RecoveryFrames, SUMMARY_AGENT, detailRows, expand, expect, gate, idl
 gate('current')
 test.describe.configure({ timeout: 600_000 })
 
-const shots: Shot[] = []
+let shots: Shot[] = []
+test.beforeEach(() => { shots = [] })
 
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [1280, 390]) {
-    test(`visual matrix: ${width} px, ${theme}, live and labelled injected phase 1 states`, async ({ page, capture }) => {
+    test(`visual matrix: ${width} px, ${theme}, live and labelled injected phase 1 states`, async ({ page, capture }, info) => {
       const frames = new RecoveryFrames()
       await frames.install(page)
       await openDetailsChat(page, capture)
       await setTheme(page, theme)
       await page.setViewportSize({ width, height: 1000 })
-      const take = (state: string, group: string, element: import('@playwright/test').Locator, injected = false) => shot(page, shots, state, group, width, theme, element, injected, capture)
+      const take = (state: string, group: string, element: import('@playwright/test').Locator, injected = false) => shot(page, info, shots, state, group, width, theme, element, injected, capture)
 
       for (const fixture of [
         { phrase: 'masked email', state: 'masked-arguments', status: 'done' },
@@ -137,12 +138,9 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 
-test.afterAll(async ({ browser }) => {
+test.afterEach(async ({ page }, info) => {
   if (!shots.length) return
-  const context = await browser.newContext()
-  const page = await context.newPage()
-  try { await sheets(page, shots) }
-  finally { await context.close() }
+  await sheets(page, info, shots)
   const failures = shots.flatMap(shot => [
     ...shot.problems.map(problem => `${shot.file}: ${problem}`),
     ...shot.measurements.overlaps.map(overlap => `${shot.file}: overlap: ${overlap}`),

@@ -17,7 +17,7 @@ URL.
    ```
    `.env` must define `USERSPACE_USER_DEFAULT_ADMIN_EMAIL` /
    `USERSPACE_USER_DEFAULT_ADMIN_PASSWORD` — copy `.env.example` if you
-   have not already. `playwright.config.ts` loads it via `e2e/env.ts`.
+   have not already. `playwright.config.ts` loads it with `import 'dotenv/config'`.
 
 2. **Build FE bundles** into wippy's serving path (from the repo root):
    ```sh
@@ -271,7 +271,7 @@ time, because they share one port and one database.
 | Cell | Runtime | Host | Playwright environment | Scenarios |
 |---|---|---|---|---|
 | `current` | Session with the private-tools rule and call details, by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); runtime `SESSION_SHOW_TOOL_DETAILS=full` | Host 1.0.74 or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
-| `old-host` | The same Session | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
+| `old-host` | The same Session; runtime `SESSION_SHOW_TOOL_DETAILS=full` | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
 | `old-session` | The published `wippy/session` 0.7.0, the last Session without approval, with no workspace replacement: set its `version` in `wippy.lock` to `0.7.0` and run `wippy install --refresh wippy/session` before the launch | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
 Launch a cell from this repository, then run its specs from another shell. The
@@ -292,7 +292,7 @@ $env:TOOL_APPROVAL_CELL = 'current'
 pnpm test:e2e:tool-approval -- --project=chromium
 ```
 
-For `old-host`, launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
+For `old-host`, keep `SESSION_SHOW_TOOL_DETAILS=full` and launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
 `old-session`, clear `WIPPY_CONFIG` to disable the current-cell Session replacement.
 Pin `wippy/session` to 0.7.0 as the table says, launch, and run
@@ -357,9 +357,11 @@ of the grant projection. Session grants cover only public tools that can ask.
 Scenario 19 is built into every test. The `capture` fixture in
 `e2e/helpers/capture.ts` records the console and the network of the test's pages,
 and fails the test at its end on any console error, uncaught page error, failed
-request or HTTP response with status 400 or higher. The one exception is
-`net::ERR_ABORTED`, which the browser reports when its own navigation cancels a
-request. Each test attaches `console.log` and `network.log` to the report.
+request or HTTP response with status 400 or higher. Navigation
+cancellations use `net::ERR_ABORTED` in Chromium, `NS_BINDING_ABORTED` in Firefox,
+and `Load request cancelled` in WebKit. Each cancelled request also covers at
+most one WebKit access-control page error for that same URL. Each test attaches
+`console.log` and `network.log` to the report.
 Extra pages (a second tab) are added with `capture.watch(page)`. The capture
 starts after sign-in, because the facade's own requests before sign-in are not
 part of a scenario. Test 19 also runs a deliberate console error and a deliberate
@@ -600,13 +602,30 @@ Restart the runtime after Lua or YAML changes.
 | `current` | `--config .wippy.yaml --config <workspace.yaml>` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full` |
 | `switch-off` | Same workspace layer | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=none` |
 | `old-host` | Same workspace layer | `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `old-session` | `--config .wippy.yaml` only, no replacement | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, ignored by Session 0.7.3 |
+| `old-session` | `--config .wippy.yaml` only, no replacement | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, unused by Session 0.7.4 |
 
 Supply a workspace file (`<workspace.yaml>`) that replaces `wippy/session`
 with the `src` directory of the Session checkout under test. The old-session
-cell uses Session 0.7.3 from `wippy.lock`. The old-host version is fixed at
+cell uses Session 0.7.4 from `wippy.lock`. The old-host version is fixed at
 1.0.72. Its check excludes only the exact login stylesheet URLs read from
 `src/app/api/login.jet` and `static/login.html`, and rejects local Host bundles.
+
+Before launching `old-session`, run this check from the Demo root:
+
+```text
+node e2e/check-vendor.cjs session
+```
+
+The check compares the unpacked vendor digest with the locked version and fails
+with an instruction to run `wippy install` when they differ. The old-session
+test repeats the check before browser setup.
+
+Set the runtime environment before launching a call-details cell:
+
+```powershell
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:SESSION_SHOW_TOOL_DETAILS = 'full' # use 'none' for switch-off
+```
 
 Use the Wippy binary from the prerequisites with these common arguments:
 
@@ -624,16 +643,20 @@ except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` and the visibility
 variable from the table in the instance environment. The local `.env` endpoint
 settings must agree with the port override: `APP_PORT=8097`,
 `WIPPY_URL=http://127.0.0.1:8097`, and the project's `APP_BASE_URL` and
-`PUBLIC_API_URL` on port 8097. The checked-in dependency sets the details
-default to `full`; an explicit environment value still wins.
+`PUBLIC_API_URL` on port 8097. The app dependency supplies no details default.
+Set `SESSION_SHOW_TOOL_DETAILS=full` for current and old-host launches, and
+`SESSION_SHOW_TOOL_DETAILS=none` for switch-off. The old-session launch keeps
+`SESSION_SHOW_TOOL_DETAILS=full` for a consistent environment, although 0.7.4
+has no details capability.
 
 The published Session has no `session_show_tool_details` requirement. The
 [framework linking contract](https://wippy.ai/en/guides/components#when-values-resolve)
 resolves declared requirements, rather than requiring every supplied parameter
 to be consumed. Lint against the locked Session passed without starting the
-runtime. The dependency keeps the forward-compatible default based on that
-contract and the lint result. Boot compatibility and the environment override
-remain unverified.
+runtime. Recorded Session 0.7.4 availability and upgrade-seed runs also booted
+with the former extra parameter. Those runs establish boot compatibility only;
+they do not verify environment override behavior on the current Session.
+The current-cell capability check requires the effective visibility from the table.
 
 After selecting and restarting a cell, run from the repository root:
 
@@ -701,8 +724,11 @@ for internal fields, tool_call chunks, checkpoint summaries, private values and
 unmasked fixture sentinels. The helpers save raw payload logs. The old Session
 keeps its legacy payloads and is checked for compatibility only.
 
-The live specs use Playwright's configured `test-results` output folder.
-Save evidence before another run replaces that folder.
+The live specs save payload logs, screenshots, the visual index and contact
+sheets through `testInfo.outputPath()` and attach them to the test result.
+Each test has its own directory under Playwright's configured `test-results`
+folder, including its browser project and retry when applicable. Save evidence
+before another run replaces that folder.
 The corrected invalid-arguments fixture uses malformed JSON. The caller does not
 validate values against `input_schema`, so the earlier numeric `record` value
 ran successfully. Until the runtime restarts with the corrected fixture, set
@@ -715,12 +741,13 @@ widths. It covers masked arguments/results, empty/null results, hidden results
 and errors, escaped text, summary with the hidden-part line, dialog, 50 calls,
 and labelled injected invalid arguments, recovery, visibility and load states.
 Ordinary tools and approvals are excluded because they were captured separately.
-The helpers save PNGs named `<state>-<width>-<theme>.png` and a visual index.
+Each visual test saves PNGs named `visual/<state>-<width>-<theme>.png`,
+`visual-index.json` and `sheets/<group>.png` in its own output directory.
 The index records each shot's source, row height, caret/Copy and focus-ring
 clipping, overlaps, console/request problems and text contrast. Contact sheets
 are grouped by tools, panels, dialogs, load states, size and recovery.
 Measurements are saved before visual assertions fail. Thinking is phase 2 and
-is outside this matrix. See `e2e/helpers/call-details.ts` for output locations.
+is outside this matrix.
 
 ## Attention availability and upgrade cells
 
@@ -736,6 +763,12 @@ The coordinator prepares assets with `make.bat prepare-e2e`, boots each cell,
 and supplies its URL and log path. Tests never start or stop Wippy or the Host.
 The fixtures are installed only in `.local/e2e-runtime-tmp/src/app`.
 Keep the `tool-approval-fixtures` profile for E08 and S8.3.
+
+Set the visibility in the availability runtime's environment before launching:
+
+```powershell
+$env:SESSION_SHOW_TOOL_DETAILS = 'full'
+```
 
 Common runtime arguments, from `.local/e2e-runtime-tmp`, are:
 
@@ -755,17 +788,22 @@ seed/verify pair. No test edits a database directly.
 The first config is this checkout's `.wippy.yaml`, which declares the fixture
 profile. The prepared runtime does not copy that file.
 
-| `ATTENTION_AVAILABILITY_CELL` | Cell JSON before CSV quoting | Module and Host selection | Main phase expectation |
-|---|---|---|---|
-| `current` | A below | Current Session, agent and Host | Full suite |
-| `default` | `{}` | Current modules | No Attention tools; one off notice and configuration fix WARN |
-| `off` | `{"enabled":false}` | Current modules | Same off expectation; also the restart phases |
-| `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | No declaration means Attention hidden; public approvals still render |
-| `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | Same legacy-Host expectation |
-| `session074` | A | Session 0.7.4; current Host and agent | No availability capability or availability note; mutation tests skip |
-| `agent-old` | A | Current Session and Host; agent 0.5.15 | Marked inventory remains usable; strict offers no Attention consent actions |
-| `upgrade-seed` | A | Session 0.7.4; current Host and agent | Run only `upgrade-seed` phase |
-| `upgrade-verify` | A | Current modules, same seeded database | Run only `upgrade-verify` phase |
+| `ATTENTION_AVAILABILITY_CELL` | Cell JSON before CSV quoting | Module and Host selection | Runtime visibility | Main phase expectation |
+|---|---|---|---|---|
+| `current` | A below | Current Session, agent and Host | `SESSION_SHOW_TOOL_DETAILS=full` | Full suite |
+| `default` | `{}` | Current modules | `SESSION_SHOW_TOOL_DETAILS=full` | No Attention tools; one off notice and configuration fix WARN |
+| `off` | `{"enabled":false}` | Current modules | `SESSION_SHOW_TOOL_DETAILS=full` | Same off expectation; also the restart phases |
+| `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | `SESSION_SHOW_TOOL_DETAILS=full` | No declaration means Attention hidden; public approvals still render |
+| `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` | Same legacy-Host expectation |
+| `session074` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | No availability capability or availability note; mutation tests skip |
+| `agent-old` | A | Current Session and Host; agent 0.5.16 from `wippy.lock` | `SESSION_SHOW_TOOL_DETAILS=full` | Marked inventory remains usable; strict offers no Attention consent actions |
+| `upgrade-seed` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | Run only `upgrade-seed` phase |
+| `upgrade-verify` | A | Current modules, same seeded database | `SESSION_SHOW_TOOL_DETAILS=full` | Run only `upgrade-verify` phase |
+
+Before launching `session074` or `upgrade-seed`, run
+`node e2e/check-vendor.cjs session` from the Demo root. Before `agent-old`, run
+`node e2e/check-vendor.cjs agent`. The main phase repeats the applicable check
+before browser setup. A mismatch fails with an instruction to run `wippy install`.
 
 Hosts 1.0.72 and 1.0.73 have no availability notice renderer. Their tests
 require the stored notice and model note, and expect no notice DOM. Public
@@ -803,6 +841,7 @@ $env:APP_BASE_URL = $env:WIPPY_URL
 $env:PUBLIC_API_URL = $env:WIPPY_URL
 $env:SESSION_UI_ACTION_TTL_SECONDS = '120'
 $env:SESSION_TOOL_APPROVAL_ENFORCEMENT = 'enforce'
+$env:SESSION_SHOW_TOOL_DETAILS = 'full'
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
 $env:WIPPY_LAYOUT = 'compat'
 $env:WIPPY_ENGINE = 'iframe'
@@ -816,7 +855,12 @@ The coordinator redirects runtime output to `WIPPY_LOG_FILE`; the environment
 variable alone does not configure logging. In a restart pair, point the verify
 run at the restarted process's own log: it counts only the lines written after
 the restart.
-Tests read only WARN classifications and counts and never attach log contents.
+Tests read WARN classifications, counts and their unique fixture flush marker,
+and never attach log contents. The runtime log must include INFO messages for
+the owner-checked `/attention-e2e/sessions/{id}/log-barrier` fixture endpoint.
+Negative WARN checks wait for the session to be idle and for the marker to reach
+the log before counting. S7.3 proves notice deduplication and no emitted WARN;
+it cannot detect duplicate log attempts suppressed by the limiter.
 One notice per group-vector change is mandatory. Physical WARN emission also
 obeys the shared FR-017 limiter, so repeated keys across sessions can be
 suppressed. Unchanged turns must add zero WARNs.
@@ -844,13 +888,18 @@ Tests verify the
 outbound `attention_availability` groups and reasons. The parent embeds the Host
 at `${WIPPY_URL}/__e2e/host/iframe.html?waitForCustomConfig`. A Playwright route
 serves the built HTML fetched from `${facade_url}/iframe.html`. The bootstrap's
-relative `iframe-app.js` request redirects to the facade server so its imports
-resolve there. The Host's socket, API calls and component bundles use the
+relative `iframe-app.js` request is fulfilled with JavaScript that imports the
+facade entry module, so its relative imports resolve on the facade server.
+The Host's socket, API calls and component bundles use the
 gateway origin. A route serves an empty SVG for `/vite.svg`. Other tests keep
 the facade's top-level Host. S7.6, E07 and E17 use the managed entry in the same
 parent with a collapsible chat panel. Collapse and expand keep the composer
 mounted, unlike the compat close control, which removes it. Tests check the
 mounted composer count and capture action results, session events and history.
+All ordinary availability tests use the capture fixture's teardown assertion,
+including observer tabs, and opt into WebSocket error capture. Named
+forced-close, forced-reload and forced-tab-close steps allow only WebSocket
+failures on the affected page and origin's Session join URL.
 
 FR-030 holds a real inspection request while the attachment switch and the
 one-send opt-out change. The read stays pending, completes normally, and the
@@ -909,8 +958,9 @@ returns only the invocation count. A successful marked-agent control must
 record one call before either zero-call assertion. Keep the same URL, browser,
 state prefix and database across the rollback pair. Use a new prefix for a rerun.
 
-Stop the upgrade seed runtime within the approval surface's ten-second
-disconnect grace after the seed command ends. The dispatched fixture waits ten
+Stop the upgrade seed runtime within the Session's ten-second shutdown grace
+after its last client leaves. The approval surface has a separate 120-second
+disconnect grace. The dispatched fixture waits ten
 minutes and records entry through the context repository before waiting.
 Verification requires an unknown outcome and an unchanged invocation count.
 The owner-only fixture readback endpoint exposes states and counts, never tool

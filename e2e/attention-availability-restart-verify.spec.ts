@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './helpers/attention-capture'
 import { installAttentionWireTap, openPersistedSession, startDeterministicAttentionChat } from './helpers/attention'
 import { boot, cell, expectNotices, GROUPS, inventory, loadState, warnSnapshot } from './helpers/attention-availability'
 

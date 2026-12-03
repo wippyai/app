@@ -948,7 +948,7 @@ local ATTENTION_IDS = {
 
 local NOTE_END = "Continue with the conversation and the other tools. Earlier interface observations do not show the current interface. Do not claim to see the interface."
 
-local function inventory(messages, tools)
+local function inventory(messages, tools, read_result)
     local ids, seen, note = {}, {}, false
     for _, tool in ipairs(tools or {}) do
         local id = tool.registry_id or ""
@@ -968,7 +968,16 @@ local function inventory(messages, tools)
             end
         end
     end
-    return finish("INVENTORY tools=" .. table.concat(ids, ",") .. " note=" .. (note and "yes" or "no"))
+    local suffix = ""
+    if read_result then
+        local status, reason = read_result.status, read_result.reason
+        -- Read tools return refusals as text, while successful reads return JSON.
+        local unavailable_reason = type(status) == "string"
+            and string.match(status, "^UI action unavailable: ([%w_]+)$") or nil
+        if unavailable_reason then status, reason = "unavailable", unavailable_reason end
+        suffix = " read_status=" .. tostring(status or "missing") .. " read_reason=" .. tostring(reason or "none")
+    end
+    return finish("INVENTORY tools=" .. table.concat(ids, ",") .. " note=" .. (note and "yes" or "no") .. suffix)
 end
 
 local function availability_probe(messages, tools, text)
@@ -1016,7 +1025,9 @@ local function availability_probe(messages, tools, text)
     if needs_root and #results == 1 and not root then return fail("ATTENTION_E2E_READ_ROOT_MISSING") end
     local user_index = latest_user_index(messages) or 0
     for index = user_index + 1, #messages do
-        if messages[index].role == "function_result" and (not needs_root or #results >= 2) then return inventory(messages, tools) end
+        if messages[index].role == "function_result" and (not needs_root or #results >= 2) then
+            return inventory(messages, tools, text == "attention two step" and decode_function_result(messages) or nil)
+        end
     end
     local args = {}
     if name == "attention_context_set" then args = { enabled = false }

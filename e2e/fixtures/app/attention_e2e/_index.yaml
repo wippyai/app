@@ -285,6 +285,31 @@ entries:
       actions: '*'
       effect: deny
 
+  - name: log_barrier
+    kind: function.lua
+    source: file://log_barrier.lua
+    modules: [http, security, logger, uuid]
+    imports:
+      session_repo: wippy.session.persist:session_repo
+    method: handler
+
+  - name: log_barrier.endpoint
+    kind: http.endpoint
+    meta:
+      router: app:api
+      comment: Owner-only ordered log marker for completed test turns.
+    method: POST
+    path: /attention-e2e/sessions/{id}/log-barrier
+    func: log_barrier
+
+  - name: log_barrier.deny_user
+    kind: security.policy
+    groups: [app.security:user]
+    policy:
+      resources: app.attention_e2e:log_barrier.endpoint
+      actions: '*'
+      effect: deny
+
   - name: runtime_probe
     kind: function.lua
     source: file://runtime_probe.lua

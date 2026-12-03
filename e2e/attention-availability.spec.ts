@@ -1,12 +1,13 @@
 import type { Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './helpers/attention-capture'
 import {
   attentionSocketDiagnostics,
   capturedIncomingPackets,
   capturedUiActionRequests,
   capturedWireMessages,
   findVisibleRole,
+  findVisible,
   findVisibleTestId,
   installAttentionWireTap,
   openPersistedSession,
@@ -54,10 +55,16 @@ import {
   warnSnapshot,
 } from './helpers/attention-availability'
 import { openAttentionParent } from './helpers/attention-parent'
-import { test as smokeTest } from './helpers/capture'
+import { allowAttentionConnectionLoss } from './helpers/capture'
 import { getHostRealm } from './helpers/login'
 import { expectNoPrivateInFrames, expectNoPrivateValues, liveReplyText, subscribePrivateObserver, watchPrivateFrames } from './helpers/private-observer'
 import { sessionCapabilities } from './helpers/tool-approval'
+import { assertLockedVendor } from './check-vendor.cjs'
+
+test.beforeAll(() => {
+  if (cell === 'agent-old') assertLockedVendor('agent')
+  if (cell === 'session074') assertLockedVendor('session')
+})
 
 function currentHost() {
   test.skip(cell !== 'current', `${cell}: this mutation scenario runs in current; boot-time and compatibility expectations have separate tests`)
@@ -65,6 +72,38 @@ function currentHost() {
 
 async function confirm(page: Page) {
   await completeConsent(page)
+}
+
+async function waitForApprovalReply(page: Page, sent: { session_id: string, persistedMessageId: string }, decision: 'approve' | 'deny') {
+  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId,
+    row => decision === 'approve' ? /^Done: delete_record rec-1-\S+ ran\.$/.test(row.data) : row.data === 'Not run: denied_by_user')
+  await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)).session?.status, {
+    message: 'the approval fixture has stored its final non-empty reply and the session is idle',
+  }).toBe('idle')
+  await expect(await findVisible(page, root => root.getByText(reply.data, { exact: true }), 'final approval fixture reply')).toBeVisible()
+}
+
+const MODEL_INSTRUCTIONS = [
+  'Do not call it again',
+  'Follow the user\'s feedback',
+  'Continue with the other tools.',
+  'This tool cannot run here.',
+  NOTE,
+]
+
+async function expectNoModelInstructions(page: Page, sessionId: string, frames: string[]) {
+  const content = frames.flatMap((text) => {
+    try {
+      const event = JSON.parse(text)
+      return event.data?.type === 'content' && typeof event.data.content === 'string' ? [event.data.content] : []
+    }
+    catch { return [] } // Non-JSON frames are still checked in full below.
+  }).join('')
+  expect(content, 'the full-frame recorder received live assistant content').not.toBe('')
+  // Full frames cover event metadata; joined chunks cover split instructions.
+  // REST rows include metadata and survive the page reload.
+  expectNoPrivateValues([...frames, content, await sessionMessages(page, sessionId)], MODEL_INSTRUCTIONS)
+  await expectNoPrivateInFrames(page, MODEL_INSTRUCTIONS)
 }
 
 test.afterEach(async ({ context }, info) => {
@@ -211,30 +250,32 @@ test('S7.2 between-turn config off adds exactly one notice and a bounded WARN', 
   const { composer } = await boot(page, 'marked', undefined, true)
   await setAttention(page, ON)
   const first = await inventory(page, composer)
-  const before = await warnSnapshot(first.sent.session_id)
+  const before = await warnSnapshot(first.sent.session_id, page)
   await setAttention(page, OFF)
   expect(await notices(page, first.sent.session_id)).toHaveLength(0)
   const next = await inventory(page, composer)
   expect(next.tools).toEqual([ASKS])
   expect(next.note).toBe(true)
   await expectNotices(page, first.sent.session_id, [GROUPS])
-  await expectWarnChange(before, first.sent.session_id, true)
+  await expectWarnChange(page, before, first.sent.session_id, true)
 })
 
-test('S7.3 repeated off turns and a page reconnect do not repeat notices or WARNs', async ({ page }) => {
+test('S7.3 repeated off turns and a page reconnect do not repeat notices', async ({ page }) => {
   currentHost()
   const { composer } = await boot(page, 'marked', undefined, true)
   await setAttention(page, OFF)
   const first = await inventory(page, composer)
   const rows = await expectNotices(page, first.sent.session_id, [GROUPS])
-  const before = await warnSnapshot(first.sent.session_id)
+  const before = await warnSnapshot(first.sent.session_id, page)
   for (let turn = 0; turn < 3; turn++) expect((await inventory(page, composer)).note).toBe(true)
   await page.reload()
   const reopened = await openPersistedSession(page, first.sent.session_id)
   await setAttention(page, OFF)
   expect((await inventory(page, reopened)).tools).toEqual([ASKS])
   expect(await expectNotices(page, first.sent.session_id, [GROUPS])).toEqual(rows)
-  await expectWarnChange(before, first.sent.session_id, false)
+  // This proves notice deduplication and no emitted WARN after the flush barrier.
+  // The shared limiter can suppress duplicate log attempts, so it cannot prove their absence.
+  await expectWarnChange(page, before, first.sent.session_id, false)
 })
 
 test('S7.4 the next on turn restores tools and announces recovery once', async ({ page }) => {
@@ -383,11 +424,19 @@ for (const value of ['default', 'off'] as const) {
     await setAttention(page, ON)
     const sent = await sendChatMessage(page, composer, 'attention two step')
     await gate.wait()
-    await setAttention(page, value === 'default' ? {} : OFF)
-    const next = await inventoryResult(page, sent)
-    expect(next.tools).toEqual([ASKS])
-    expect(next.note).toBe(true)
-    gate.release()
+    const deadline = Date.parse(gate.requests[0].data.expires_at)
+    expect(Number.isFinite(deadline), 'the held read has a valid expires_at').toBe(true)
+    try {
+      expect(Date.now(), 'inconclusive: the held read expired before the config switch started').toBeLessThan(deadline)
+      await setAttention(page, value === 'default' ? {} : OFF)
+      expect(Date.now(), 'inconclusive: configuration loss was not confirmed before the held read expired').toBeLessThan(deadline)
+      const next = await inventoryResult(page, sent, deadline)
+      expect(next.readStatus, 'configuration loss ended the held read, rather than normal expiry').toBe('unavailable')
+      expect(next.readReason).toBe('config_off')
+      expect(next.tools).toEqual([ASKS])
+      expect(next.note).toBe(true)
+    }
+    finally { gate.release() }
     await noPrivateRows(page, sent.session_id)
     await expectNotices(page, sent.session_id, [GROUPS])
   })
@@ -421,12 +470,15 @@ for (const loss of ['offline', 'reload', 'tab-close', 'config-off'] as const) {
     await openPersistedSession(observer, sent.session_id)
     const start = Date.now()
     if (loss === 'offline') {
+      allowAttentionConnectionLoss(page, 'forced-close')
       connection!.drop()
     }
     else if (loss === 'reload') {
+      allowAttentionConnectionLoss(page, 'forced-reload')
       await page.reload()
     }
     else if (loss === 'tab-close') {
+      allowAttentionConnectionLoss(page, 'forced-tab-close')
       await page.close()
     }
     else {
@@ -489,6 +541,7 @@ for (const loss of ['closed-connection', 'reload', 'tab-close'] as const) {
       let report
       let settledAt: number | undefined
       try {
+        allowAttentionConnectionLoss(source, loss === 'closed-connection' ? 'forced-close' : loss === 'reload' ? 'forced-reload' : 'forced-tab-close')
         if (loss === 'closed-connection')
           gate.drop()
         else if (loss === 'reload')
@@ -575,6 +628,7 @@ test('E12 reconnect during a turn cannot restore the lost snapshot', async ({ pa
   const { composer } = await boot(page)
   const sent = await sendChatMessage(page, composer, 'attention two step')
   await gate.wait()
+  allowAttentionConnectionLoss(page, 'forced-close')
   gate.drop()
   await page.reload()
   const reopened = await openPersistedSession(page, sent.session_id)
@@ -603,13 +657,13 @@ test('E14 Q-b trusted non-browser turn has no Attention, notice or WARN transiti
   currentHost()
   const { composer } = await boot(page)
   const first = await inventory(page, composer)
-  const before = await warnSnapshot(first.sent.session_id)
+  const before = await warnSnapshot(first.sent.session_id, page)
   const ids = new Set((await sessionMessages(page, first.sent.session_id)).map(row => row.message_id))
   expect((await authRequest(page, `/api/v1/attention-e2e/sessions/${first.sent.session_id}/internal-turn`, {})).success).toBe(true)
   const reply = await waitForPersistedMessage(page, first.sent.session_id, row => !ids.has(row.message_id) && row.type === 'assistant')
   expect(reply.data).toBe('INVENTORY tools= note=yes')
   await expectNotices(page, first.sent.session_id, [])
-  await expectWarnChange(before, first.sent.session_id, false)
+  await expectWarnChange(page, before, first.sent.session_id, false)
   expect((await inventory(page, composer)).tools).toEqual(expectedTools())
 })
 
@@ -720,6 +774,7 @@ test('E18 earlier Attention evidence stays in history and the current note is pr
 
 test('E08 child relay receives no native approval events while the Host shows the card', async ({ page }) => {
   currentHost()
+  const frames = watchPrivateFrames(page)
   const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:agent')
   const { proxyRealm } = await import('./helpers/attention-availability')
   const child = await proxyRealm(page)
@@ -739,8 +794,12 @@ test('E08 child relay receives no native approval events while the Host shows th
   expect(await child.evaluate(() => (window as any).__a5ChildTypes.filter((value: string) => value.startsWith('tool_approval')))).toEqual([])
   const { approveWhenArmed } = await import('./helpers/tool-approval')
   await approveWhenArmed(card)
-  await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)
+  await waitForApprovalReply(page, sent, 'approve')
   expect(await child.evaluate(() => (window as any).__a5ChildTypes.filter((value: string) => value.startsWith('tool_approval')))).toEqual([])
+  await expectNoModelInstructions(page, sent.session_id, frames)
+  await page.reload()
+  await openPersistedSession(page, sent.session_id)
+  await expectNoModelInstructions(page, sent.session_id, frames)
 })
 
 test('E11 config off during a real provider stream preserves the answer and changes the next turn', async ({ page }) => {
@@ -799,14 +858,14 @@ test('E16 changing to an agent without Attention removes tools and note without 
   await setAttention(page, OFF)
   const first = await inventory(page, composer)
   const before = await notices(page, first.sent.session_id)
-  const warnings = await warnSnapshot(first.sent.session_id)
+  const warnings = await warnSnapshot(first.sent.session_id, page)
   await socketSend(page, { type: 'session_command', session_id: first.sent.session_id, request_id: crypto.randomUUID(), data: { command: 'agent', name: 'app.attention_e2e:agent_without_attention' } })
   await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${first.sent.session_id}`)).session?.current_agent).toBe('app.attention_e2e:agent_without_attention')
   const next = await inventory(page, composer)
   expect(next.tools).toEqual([])
   expect(next.note).toBe(false)
   expect(await notices(page, first.sent.session_id)).toEqual(before)
-  await expectWarnChange(warnings, first.sent.session_id, false)
+  await expectWarnChange(page, warnings, first.sent.session_id, false)
 })
 
 test('S6.3 agent-old exposes no consent action under strict until the new marks are installed', async ({ page }) => {
@@ -821,6 +880,7 @@ test('S6.3 agent-old exposes no consent action under strict until the new marks 
 for (const decision of ['approve', 'deny'] as const) {
   test(`S8.3 ${decision} renders a public card and decided row without model instructions`, async ({ page }) => {
     test.skip(!['current', 'host72', 'host73'].includes(cell), `${cell}: requires new Session and Host 1.0.72, 1.0.73 or the current Host`)
+    const frames = watchPrivateFrames(page)
     const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:agent')
     const sent = await sendChatMessage(page, composer, `approve one #a5${Date.now()}`)
     const { findVisible } = await import('./helpers/attention')
@@ -832,7 +892,7 @@ for (const decision of ['approve', 'deny'] as const) {
     else {
       await decideWhenArmed(card, 'deny')
     }
-    await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)
+    await waitForApprovalReply(page, sent, decision)
     const decided = await findVisible(page, root => root.locator('.chat-approval-decided'), 'decided public tool row')
     if (cell === 'current') {
       await expect(decided).toHaveAttribute('data-decision', decision === 'approve' ? 'approved' : 'denied')
@@ -842,29 +902,15 @@ for (const decision of ['approve', 'deny'] as const) {
     else {
       await expect(decided).toContainText(decision === 'approve' ? /Approved|Ran/ : /Denied|Not run/)
     }
-    for (const frame of page.frames()) {
-      // The model instruction of this decision (Session events.lua) never reaches the UI;
-      // the user sees only the card's own "Not run" text.
-      await expect(frame.locator('body')).not.toContainText('Do not call it again with the same arguments')
-      await expect(frame.locator('body')).not.toContainText('Follow the user\'s feedback')
-      await expect(frame.locator('body')).not.toContainText('Do not call it again. Continue with the other tools.')
-      await expect(frame.locator('body')).not.toContainText(NOTE)
-    }
+    await expectNoModelInstructions(page, sent.session_id, frames)
     await page.reload()
     await openPersistedSession(page, sent.session_id)
+    await expectNoModelInstructions(page, sent.session_id, frames)
     await noPrivateRows(page, sent.session_id)
   })
 }
 
-const MODEL_INSTRUCTIONS = [
-  'Do not call it again',
-  'Follow the user\'s feedback',
-  'Continue with the other tools.',
-  'This tool cannot run here.',
-  NOTE,
-]
-
-smokeTest('S8.3 FR-033 stopping a waiting public card shows the Host not-run note', async ({ page, capture }) => {
+test('S8.3 FR-033 stopping a waiting public card shows the Host not-run note', async ({ page, capture }) => {
   test.skip(!['current', 'host72', 'host73'].includes(cell), `${cell}: requires new Session and Host 1.0.72, 1.0.73 or current`)
   const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:agent')
   capture.reset()
@@ -890,7 +936,7 @@ smokeTest('S8.3 FR-033 stopping a waiting public card shows the Host not-run not
   await expectNoPrivateInFrames(page, MODEL_INSTRUCTIONS)
 })
 
-smokeTest('S8.3 FR-033 one response mixes a private helper and public call without client disclosure', async ({ page, capture }) => {
+test('S8.3 FR-033 one response mixes a private helper and public call without client disclosure', async ({ page, capture }) => {
   test.skip(!['current', 'host72', 'host73'].includes(cell), `${cell}: requires new Session and Host 1.0.72, 1.0.73 or current`)
   const frames = watchPrivateFrames(page)
   const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:all_agent')
@@ -919,7 +965,7 @@ smokeTest('S8.3 FR-033 one response mixes a private helper and public call witho
   await expectNoPrivateInFrames(page, [...forbidden, ...MODEL_INSTRUCTIONS])
 })
 
-smokeTest('E07 hiding mounted chat preserves the pending native card until approval', async ({ page, capture }) => {
+test('E07 hiding mounted chat preserves the pending native card until approval', async ({ page, capture }) => {
   currentHost()
   const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:agent', 'mounted')
   capture.reset()
@@ -954,7 +1000,7 @@ smokeTest('E07 hiding mounted chat preserves the pending native card until appro
   expect(ranRows(after, 'delete_record')).toHaveLength(1)
 })
 
-smokeTest('FR-007 SC-001 a second tab and child subscriber receive no private call or timing', async ({ page, context, capture }) => {
+test('FR-007 SC-001 a second tab and child subscriber receive no private call or timing', async ({ page, context, capture }) => {
   currentHost()
   const frames = watchPrivateFrames(page)
   const { composer } = await boot(page, 'marked', 'app.attention_e2e:privacy_observer_agent')
