@@ -122,9 +122,10 @@ for (let run = 1; run <= RUNS; run++) {
       const tiles = new Set(doc.tiles.map(t => t.tile))
       const mappers = new Set(doc.mappers.map(m => m.id))
       for (const call of calls.filter(c => c.name === 'BuildDashboard')) {
-        const request = call.args as { pages?: unknown[] } & Record<string, any>
-        const pages = request.pages ?? [request]
-        for (const p of pages as Array<{ filters?: any[], tiles?: any[] }>) {
+        // 0.0.8 takes pages only: there is no top-level page form.
+        const request = call.args as { pages?: unknown[] }
+        expect(Array.isArray(request.pages), 'BuildDashboard input has a pages list').toBe(true)
+        for (const p of request.pages as Array<{ filters?: any[], tiles?: any[] }>) {
           for (const f of p.filters ?? []) {
             if (f.options_point)
               expect(points.has(f.options_point), `filter point ${f.options_point}`).toBe(true)
