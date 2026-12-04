@@ -75,8 +75,20 @@ async function confirm(page: Page) {
 }
 
 async function waitForApprovalReply(page: Page, sent: { session_id: string, persistedMessageId: string }, decision: 'approve' | 'deny') {
+  if (decision === 'deny') {
+    // The card's Deny is a stop denial (`then: 'stop'`): the Session ends the turn
+    // and runs no further model step, so the turn has no final reply.
+    await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)).session?.status, {
+      message: 'the stop denial ended the turn and the session is idle',
+    }).toBe('idle')
+    await expect(await findVisible(page, root => root.locator('.chat-approval-decided[data-decision="denied"]'), 'denied public tool row')).toBeVisible()
+    const replies = sessionTurnMessages(await sessionMessages(page, sent.session_id), sent.persistedMessageId)
+      .filter(row => typeof row.data === 'string' && row.data !== '')
+    expect(replies.map(row => row.data), 'a stop denial adds no assistant reply after the call').toEqual([])
+    return
+  }
   const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId,
-    row => decision === 'approve' ? /^Done: delete_record rec-1-\S+ ran\.$/.test(row.data) : row.data === 'Not run: denied_by_user')
+    row => /^Done: delete_record rec-1-\S+ ran\.$/.test(row.data))
   await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)).session?.status, {
     message: 'the approval fixture has stored its final non-empty reply and the session is idle',
   }).toBe('idle')
@@ -88,18 +100,22 @@ const MODEL_INSTRUCTIONS = [
   'Follow the user\'s feedback',
   'Continue with the other tools.',
   'This tool cannot run here.',
+  'Do not continue the task.',
   NOTE,
 ]
 
-async function expectNoModelInstructions(page: Page, sessionId: string, frames: string[]) {
-  const content = frames.flatMap((text) => {
+async function expectNoModelInstructions(page: Page, sessionId: string, frames: string[], liveReply = true) {
+  const events = frames.flatMap((text) => {
     try {
-      const event = JSON.parse(text)
-      return event.data?.type === 'content' && typeof event.data.content === 'string' ? [event.data.content] : []
+      return [JSON.parse(text)]
     }
     catch { return [] } // Non-JSON frames are still checked in full below.
-  }).join('')
-  expect(content, 'the full-frame recorder received live assistant content').not.toBe('')
+  })
+  const content = events.flatMap(event => event.data?.type === 'content' && typeof event.data.content === 'string' ? [event.data.content] : []).join('')
+  if (liveReply)
+    expect(content, 'the full-frame recorder received live assistant content').not.toBe('')
+  else
+    expect(events.some(event => event.data?.type === 'tool_approval'), 'the full-frame recorder received the public approval event').toBe(true)
   // Full frames cover event metadata; joined chunks cover split instructions.
   // REST rows include metadata and survive the page reload.
   expectNoPrivateValues([...frames, content, await sessionMessages(page, sessionId)], MODEL_INSTRUCTIONS)
@@ -902,10 +918,10 @@ for (const decision of ['approve', 'deny'] as const) {
     else {
       await expect(decided).toContainText(decision === 'approve' ? /Approved|Ran/ : /Denied|Not run/)
     }
-    await expectNoModelInstructions(page, sent.session_id, frames)
+    await expectNoModelInstructions(page, sent.session_id, frames, decision === 'approve')
     await page.reload()
     await openPersistedSession(page, sent.session_id)
-    await expectNoModelInstructions(page, sent.session_id, frames)
+    await expectNoModelInstructions(page, sent.session_id, frames, decision === 'approve')
     await noPrivateRows(page, sent.session_id)
   })
 }
