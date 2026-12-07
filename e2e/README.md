@@ -258,9 +258,10 @@ agent from its list, and type the phrases from [Tool approval demo](../README.md
 They never open the Host dev server on `:5173` directly.
 
 Basic tool approval is released in `wippy/session` 0.7.3 and Web Host 1.0.72.
-The default lock pins Session 0.7.4 and facade 0.6.56, which loads Web Host
-1.0.73. The current cell below also tests private tools and call details, so it
-uses the workspace replacements and newer Host listed in the table.
+Private tools and call details are released in Session 0.8.0, `wippy/agent`
+0.5.17 and Web Host 1.0.74. The default lock pins Session 0.8.0, agent 0.5.17
+and facade 0.6.57, which loads Web Host 1.0.74. A workspace replacement is
+needed only to test a Session or agent that is not published yet.
 
 The current cell needs the Session private-tools rule, the call-details Session,
 and Web Host 1.0.74 or its local build. Set `SESSION_SHOW_TOOL_DETAILS=full`
@@ -270,7 +271,7 @@ time, because they share one port and one database.
 
 | Cell | Runtime | Host | Playwright environment | Scenarios |
 |---|---|---|---|---|
-| `current` | Session with the private-tools rule and call details, by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); runtime `SESSION_SHOW_TOOL_DETAILS=full` | Host 1.0.74 or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
+| `current` | Session 0.8.0 from `wippy.lock`, or an unpublished Session by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); runtime `SESSION_SHOW_TOOL_DETAILS=full` | Host 1.0.74 from the facade default, or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
 | `old-host` | The same Session; runtime `SESSION_SHOW_TOOL_DETAILS=full` | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
 | `old-session` | The published `wippy/session` 0.7.0, the last Session without approval, with no workspace replacement: set its `version` in `wippy.lock` to `0.7.0` and run `wippy install --refresh wippy/session` before the launch | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
@@ -599,14 +600,18 @@ Restart the runtime after Lua or YAML changes.
 
 | Cell | Session workspace layer | Facade URL | Runtime visibility |
 |---|---|---|---|
-| `current` | `--config .wippy.yaml --config <workspace.yaml>` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `switch-off` | Same workspace layer | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=none` |
-| `old-host` | Same workspace layer | `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `old-session` | `--config .wippy.yaml` only, no replacement | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, unused by Session 0.7.4 |
+| `current` | `--config .wippy.yaml`, plus `--config <workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full` |
+| `switch-off` | Same layers as `current` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=none` |
+| `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` |
+| `old-session` | `--config .wippy.yaml` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, unused by Session 0.7.4 |
 
-Supply a workspace file (`<workspace.yaml>`) that replaces `wippy/session`
-with the `src` directory of the Session checkout under test. The old-session
-cell uses Session 0.7.4 from `wippy.lock`. The old-host version is fixed at
+Without a workspace file, the cells use Session 0.8.0 from `wippy.lock`. To
+test an unpublished Session, supply a workspace file (`<workspace.yaml>`) that
+replaces `wippy/session` with the `src` directory of the Session checkout under
+test. The old-session cell needs Session 0.7.4: set the `wippy/session`
+`version` in `wippy.lock` to `0.7.4`, run `wippy install --refresh wippy/session`
+before the launch, and restore the lock afterwards (`git checkout -- wippy.lock`).
+The old-host version is fixed at
 1.0.72. Its check excludes only the exact login stylesheet URLs read from
 `src/app/api/login.jet` and `static/login.html`, and rejects local Host bundles.
 
@@ -638,8 +643,8 @@ run -c --config .wippy.yaml
 -o wippy.facade:fe_facade_url:default=<facade URL from the table>
 ```
 
-Add `--config <workspace.yaml>` after the first config for all cells
-except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` and the visibility
+To test an unpublished Session, add `--config <workspace.yaml>` after the first
+config for all cells except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` and the visibility
 variable from the table in the instance environment. The local `.env` endpoint
 settings must agree with the port override: `APP_PORT=8097`,
 `WIPPY_URL=http://127.0.0.1:8097`, and the project's `APP_BASE_URL` and
@@ -782,8 +787,12 @@ run -c --config <absolute Demo .wippy.yaml> --config <absolute cell workspace co
   -o wippy.session:title_function_id:default=app.attention_e2e:title
 ```
 
-The workspace config selects the Session, agent, facade and Host builds under
-test, and sets the cell's Attention value (see below). The coordinator retains the database and encryption key across each
+The workspace config sets the cell's Attention value (see below). It can also
+replace the Session or agent with an unpublished build. Without a replacement,
+the current modules are Session 0.8.0 and agent 0.5.17 from `wippy.lock`. The
+Session 0.7.4 cells and `agent-old` need the older version pinned in
+`wippy.lock` and `wippy install --refresh <module>` before the launch; restore
+the lock afterwards. The coordinator retains the database and encryption key across each
 seed/verify pair. No test edits a database directly.
 The first config is this checkout's `.wippy.yaml`, which declares the fixture
 profile. The prepared runtime does not copy that file.
@@ -796,7 +805,7 @@ profile. The prepared runtime does not copy that file.
 | `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | `SESSION_SHOW_TOOL_DETAILS=full` | No declaration means Attention hidden; public approvals still render |
 | `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` | Same legacy-Host expectation |
 | `session074` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | No availability capability or availability note; mutation tests skip |
-| `agent-old` | A | Current Session and Host; agent 0.5.16 from `wippy.lock` | `SESSION_SHOW_TOOL_DETAILS=full` | Marked inventory remains usable; strict offers no Attention consent actions |
+| `agent-old` | A | Current Session and Host; agent 0.5.16 pinned in `wippy.lock` | `SESSION_SHOW_TOOL_DETAILS=full` | Marked inventory remains usable; strict offers no Attention consent actions |
 | `upgrade-seed` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | Run only `upgrade-seed` phase |
 | `upgrade-verify` | A | Current modules, same seeded database | `SESSION_SHOW_TOOL_DETAILS=full` | Run only `upgrade-verify` phase |
 
