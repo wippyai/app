@@ -276,12 +276,18 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   color: var(--uv-text) !important;
 }
 /* Content starts at the frame's inset, without a second renderer inset. This
-   reduces internal padding only; the engine's outer sizing stays unchanged. */
+   reduces internal padding only; the engine's outer sizing stays unchanged.
+   Only the Ultraviolet demo page sets the two variables below on its board, so every other page keeps the
+   module's 0.75rem. The variables inherit into the tile shadow roots; these rules cannot name the page. */
+.board[data-page-url$="/demo_ultraviolet"] {
+  --uv-tile-inset-inline: 0px;
+  --uv-stats-inset-top: 14px;
+}
 .dash-kpi--hero,
 .dash-chart,
-.dash-stats { padding-inline: 0; }
+.dash-stats { padding-inline: var(--uv-tile-inset-inline, 0.75rem); }
 @container tile (min-width: 1200px) {
-  .dash-stats { padding-block-start: 14px; }
+  .dash-stats { padding-block-start: var(--uv-stats-inset-top, 0.75rem); }
 }
 @container board (min-width: 1000px) {
   /* Join the quiet narrative without changing either tile's size claim.
