@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENTS, D, MASK, action, approveWhenArmed, cards, detailRows, expect, gate, idle, newTag, openDetailsChat, SEL, sendMessage, sessionRead, test } from './helpers/call-details'
+import { AGENTS, D, MASK, action, approveWhenArmed, cards, detailRows, expect, gate, idle, newTag, openDetailsChat, SEL, sendMessage, sessionRead, settleBeforeReload, test } from './helpers/call-details'
 
 gate('old-host')
 
@@ -49,7 +49,7 @@ test('Host 1.0.72 only: legacy badges, approval cards, masked arguments and no p
   await idle(scope)
   await expect(scope.getByText('B3 private details sentinel')).toHaveCount(0)
   await sessionRead(page, 'get')
-  await capture.settled()
+  await settleBeforeReload(capture)
   await page.reload()
   await expect(scope.locator(SEL.textarea)).toBeVisible()
   expect(Array.from(versions)).toEqual(['1.0.72'])

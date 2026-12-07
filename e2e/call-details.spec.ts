@@ -1,4 +1,4 @@
-import { AGENTS, D, MASK, RecoveryFrames, SUMMARY_AGENT, action, approvalState, approveWhenArmed, assertRow, cards, detailRows, expand, expect, gate, idle, injectedUnknown, injectMissingResult, newTag, openDetailsChat, panelActions, phrase, reloadRow, SEL, sendMessage, sessionIdOf, sessionRead, test } from './helpers/call-details'
+import { AGENTS, D, MASK, RecoveryFrames, SUMMARY_AGENT, action, approvalState, approveWhenArmed, assertRow, cards, detailRows, expand, expect, gate, idle, injectedUnknown, injectMissingResult, newTag, openDetailsChat, panelActions, phrase, reloadRow, SEL, sendMessage, sessionIdOf, sessionRead, settleBeforeReload, test } from './helpers/call-details'
 
 gate('current')
 
@@ -81,7 +81,7 @@ for (const fixture of fixtures) {
       expect(invalidRequests).toEqual([])
     }
     await sessionRead(page, 'get')
-    if ('reload' in fixture) await reloadRow(page, scope, row, fixture.content)
+    if ('reload' in fixture) await reloadRow(page, capture, scope, row, fixture.content)
   })
 }
 
@@ -124,7 +124,7 @@ test('private details: no row, card, name, arguments or reference in REST or liv
   await expect(cards(scope)).toHaveCount(0)
   expect(await detailRows(page)).toEqual([])
   await sessionRead(page, 'get')
-  await capture.settled()
+  await settleBeforeReload(capture)
   await page.reload()
   await expect(scope.locator(SEL.textarea)).toBeVisible()
   await expect(scope.locator(D.row)).toHaveCount(0)
@@ -220,7 +220,7 @@ test('summary approval after decision: summary remains, full argument copies are
   for (const key of ['arguments', 'cut', 'numbers']) expect(stored.metadata.approval?.display[key]).toBeUndefined()
   await expect(row.locator(D.viewAll)).toHaveCount(0)
   await expect(row.locator('[part="tool-panel-arguments"] pre')).toHaveText(stored.details.arguments.summary!)
-  await reloadRow(page, scope, row, stored.details.arguments.summary!)
+  await reloadRow(page, capture, scope, row, stored.details.arguments.summary!)
 })
 
 test('masked approval: pending and decided previews never expose writeOnly values', async ({ page, capture }) => {
@@ -232,7 +232,7 @@ test('masked approval: pending and decided previews never expose writeOnly value
   const row = scope.locator(D.row)
   await expand(row)
   await panelActions(page, row, MASK)
-  await reloadRow(page, scope, row, MASK)
+  await reloadRow(page, capture, scope, row, MASK)
 })
 
 test('injected missing result: unavailable text is distinct from null and empty', async ({ page, capture }) => {
@@ -298,7 +298,7 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
       await expect(caret).toHaveAttribute('aria-expanded', 'true')
       await expect(row.getByRole('region', { name: 'Arguments', exact: true })).toBeVisible()
       await sessionRead(page, 'get'); await detailRows(page)
-      await page.waitForLoadState('networkidle')
+      await settleBeforeReload(capture)
       await page.reload()
       await expect(cards(scope)).toHaveCount(1)
       await expect(cards(scope).locator('.chat-approval__summary')).toHaveText(summary, { useInnerText: true })
@@ -320,7 +320,7 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
       await expect(row.locator('[part="tool-panel-result"],[part="tool-panel-error"]')).toHaveCount(0)
       await expect(row.locator(D.duration)).toHaveCount(0)
     }
-    await reloadRow(page, scope, row, 'Arguments')
+    await reloadRow(page, capture, scope, row, 'Arguments')
   })
 }
 

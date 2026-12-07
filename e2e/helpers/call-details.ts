@@ -122,6 +122,15 @@ export function gate(cell: string) {
   test.describe.configure({ timeout: 90_000 })
 }
 
+/**
+ * Waits until no request is in flight, public Iconify requests included, before a test reloads
+ * the page. `networkidle` does not wait for fetches that start after the first load, and the
+ * reload would cancel them, which the strict failed-request check reports.
+ */
+export async function settleBeforeReload(capture: Capture) {
+  await capture.settled(300, 15_000, true)
+}
+
 const signedInPages = new WeakSet<Page>()
 export async function openDetailsChat(page: Page, capture: Capture, agent: string = AGENTS.plain): Promise<Scope> {
   const signedIn = signedInPages.has(page)
@@ -304,12 +313,12 @@ export async function panelActions(page: Page, row: Locator, expected: string | 
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
 }
-export async function reloadRow(page: Page, scope: Scope, row: Locator, expected: string | RegExp) {
+export async function reloadRow(page: Page, capture: Capture, scope: Scope, row: Locator, expected: string | RegExp) {
   const id = await row.getAttribute('data-message-id')
   expect(id).toBeTruthy()
   await sessionRead(page, 'get')
   const before = (await detailRows(page)).find(item => item.message_id === id)
-  await page.waitForLoadState('networkidle')
+  await settleBeforeReload(capture)
   await page.reload()
   const restored = scope.locator(`${D.row}[data-message-id="${id}"]`)
   await expect(restored).toHaveAttribute('data-display', 'compact')
