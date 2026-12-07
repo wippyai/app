@@ -17,6 +17,7 @@ import {
   startDeterministicAttentionChat,
 } from './attention'
 import { assertAttentionParentSmoke, openAttentionParent } from './attention-parent'
+import { availabilityWireTapInit } from './availability-wire'
 import { getHostRealm } from './login'
 
 export const CELLS = ['current', 'default', 'off', 'host73', 'host72', 'session074', 'agent-old', 'upgrade-seed', 'upgrade-verify'] as const
@@ -110,17 +111,7 @@ export async function boot(page: Page, level: Level = 'marked', agent?: string, 
     if (text.includes('private_function') || /wippy\.agent\.tools:(?:attention_|ui_action_)/.test(text))
       privateEventCounts.set(page, (privateEventCounts.get(page) ?? 0) + 1)
   }))
-  await page.addInitScript(() => {
-    const original = WebSocket.prototype.send
-    WebSocket.prototype.send = function (data) {
-      if (typeof data === 'string') {
-        const packet = JSON.parse(data)
-        if (packet.type === 'session_command' && packet.data?.command === 'attention_availability')
-          (window as any).__availabilityLatest = packet.data.availability
-      }
-      return original.call(this, data)
-    }
-  })
+  await page.addInitScript(availabilityWireTapInit)
   await installAttentionWireTap(page)
   const runtime = attentionRuntimeCell()
   const fixture = await bootAttentionTracer(page, runtimeConfig === 'mounted' ? { ...runtime, layout: 'managed' } : runtime, runtimeConfig ? () => openAttentionParent(page, runtimeConfig === 'mounted') : undefined)

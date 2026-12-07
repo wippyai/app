@@ -105,32 +105,10 @@ export const SEL = {
 
 /** Source: Host src/i18n/default/text.json at 3583fc38, keys under `chat.toolApproval`. */
 export const TEXT = {
-  /** `decided.approved`, line 89. */
-  approved: 'Approved',
-  /** `decided.approvedNotRun`, line 94. The peer of a call that was denied with Stop. */
-  approvedNotRun: 'Approved, but not run',
-  /** `decided.approvedAll`, line 90. Approve all with scope `batch`. */
-  approvedAll: 'Approved with Approve all',
-  /** `decided.allowedTool`, line 91, with the tool title. */
-  allowedTool: (tool: string) => `Allowed ${tool} for this session`,
-  /** `decided.allowedSession`, line 92. */
-  allowedSession: 'Allowed for this session',
   /** `decided.autoApproved`, line 93, and `autoApproved`, line 128. The mark on a tool chip that a grant allowed. */
   autoApproved: 'Auto-approved',
-  /** `decided.deniedReason`, line 96. */
-  deniedReason: (reason: string) => `Denied: ${reason}`,
-  /** `decided.denied`, line 95. */
-  denied: 'Denied',
-  /** `decided.expired`, line 97. */
-  expired: 'Not run: no decision in time',
-  /** `decided.cancelled`, line 98. Stop while a card waits. */
-  cancelled: 'Not run: you stopped the assistant',
-  /** `decided.superseded`, line 99. A steering message while a card waits. */
-  superseded: 'Skipped because you sent a message',
   /** `decided.elsewhere`, line 103. */
   elsewhere: 'Decided in another window',
-  /** `status.stopped`, line 110. */
-  stopped: 'Stopped',
   /** `approveAll.tool.label`, line 44. */
   approveAllTool: 'Approve all: this tool',
   /** `approveAll.session.label`, line 49. */

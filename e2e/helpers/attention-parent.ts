@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test'
 import { expect } from '@playwright/test'
+import { availabilityWireTapInit } from './availability-wire'
 import { getHostRealm } from './login'
 
 const PARENT_PATH = '/__e2e/attention-parent'
@@ -103,16 +104,8 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
       body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Attention test parent</title></head><body style="margin:0"><iframe title="Wippy Host" allow="local-network-access" style="border:0;width:100%;height:100vh"></iframe></body></html>',
     })
   })
+  await page.addInitScript(availabilityWireTapInit)
   await page.addInitScript(({ path, hostPath, mountedChat }) => {
-    const original = WebSocket.prototype.send
-    WebSocket.prototype.send = function (data) {
-      if (typeof data === 'string') {
-        const packet = JSON.parse(data)
-        if (packet.type === 'session_command' && packet.data?.command === 'attention_availability')
-          (window as any).__availabilityLatest = packet.data.availability
-      }
-      return original.call(this, data)
-    }
     if (location.pathname !== path)
       return
     document.addEventListener('DOMContentLoaded', async () => {

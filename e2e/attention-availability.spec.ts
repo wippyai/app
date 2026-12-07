@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { expect, test } from './helpers/attention-capture'
 import {
   attentionSocketDiagnostics,
+  capturedApprovalSurfaceCommands,
   capturedIncomingPackets,
   capturedUiActionRequests,
   capturedWireMessages,
@@ -981,6 +982,26 @@ test('S8.3 FR-033 one response mixes a private helper and public call without cl
   await expectNoPrivateInFrames(page, [...forbidden, ...MODEL_INSTRUCTIONS])
 })
 
+// Observe hidden chat for withdrawals without waiting for Session's grace period.
+const NO_SURFACE_WITHDRAWAL_MS = 1000
+
+async function expectNoSurfaceWithdrawal(page: Page, sessionId: string, baseline: number) {
+  const commands = (await capturedApprovalSurfaceCommands(page, sessionId)).slice(baseline)
+  expect(commands.filter(packet => packet.data.enabled === false), 'approval surface must not be withdrawn while the chat is hidden').toEqual([])
+}
+
+test('E07 control detects a synthetic approval surface withdrawal', async ({ page }) => {
+  currentHost()
+  const { composer } = await boot(page, 'marked', undefined, 'mounted')
+  const { sent } = await inventory(page, composer)
+  const baseline = (await capturedApprovalSurfaceCommands(page, sent.session_id)).length
+  await socketSend(page, {
+    type: 'session_command', session_id: sent.session_id, request_id: crypto.randomUUID(),
+    data: { command: 'tool_approval_surface', enabled: false },
+  })
+  await expect(expectNoSurfaceWithdrawal(page, sent.session_id, baseline)).rejects.toThrow('approval surface must not be withdrawn while the chat is hidden')
+})
+
 test('E07 hiding mounted chat preserves the pending native card until approval', async ({ page, capture }) => {
   currentHost()
   const { composer } = await boot(page, 'marked', 'app.tool_approval_demo:agent', 'mounted')
@@ -996,17 +1017,21 @@ test('E07 hiding mounted chat preserves the pending native card until approval',
   })
   const host = await getHostRealm(page)
   const mounted = await host.locator('textarea.chat-input__textarea').count()
+  const surfaces = await capturedApprovalSurfaceCommands(page, sent.session_id)
+  expect(surfaces.some(packet => packet.data.enabled === true), 'wire tap captured the mounted approval surface declaration').toBe(true)
+  const baseline = surfaces.length
   // The actual built-in panel Close button collapses the slot without unmounting.
   await host.locator('.layout-chat-wrapper__close').click()
   await expect(host.locator('textarea.chat-input__textarea')).toHaveCount(mounted)
   await expect(composer).toBeHidden()
   await expect(card).toBeHidden()
-  await page.waitForTimeout(3000)
+  await page.waitForTimeout(NO_SURFACE_WITHDRAWAL_MS)
   const pending = await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)
   expect(pending.session.activity).toEqual({ kind: 'awaiting_tool_approval', approval_ids: [approvalId] })
   await expectRows(page, sent.session_id, 'hidden request is still pending in REST', rows => rows.length === 1 && rows[0].metadata?.approval?.approval_id === approvalId && rows[0].metadata?.approval?.state === 'pending')
   await showChat(page)
   await expect(card).toBeVisible()
+  await expectNoSurfaceWithdrawal(page, sent.session_id, baseline)
   expect(await card.evaluate(element => element === (window as any).__b10PendingCard), 'the same card stayed mounted').toBe(true)
   await approveWhenArmed(card)
   await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId)

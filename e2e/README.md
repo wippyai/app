@@ -116,15 +116,19 @@ The admin credentials (`USERSPACE_USER_DEFAULT_ADMIN_EMAIL` and
 `USERSPACE_USER_DEFAULT_ADMIN_PASSWORD`) must be in the environment of both
 processes.
 
-Start the Web Host dev server on `:5173` with `APP_URL=http://localhost:5173`.
+For unpublished Host builds, start the Web Host dev server on `:5173` with `APP_URL=http://localhost:5173`.
 Without `APP_URL`, child pages load their assets from `/undefined/`. Then start
 the runtime from `.local/e2e-runtime-tmp` with these arguments, where
-`<candidate.workspace.yaml>` replaces `wippy/session`, `wippy/agent`,
+an optional `<candidate.workspace.yaml>` replaces `wippy/session`, `wippy/agent`,
 `wippy/llm`, `wippy/relay`, `wippy/views` and `wippy/facade` with the checkouts
-under test, and `<attention>` is the cell's Attention override:
+under test. Use replacements only for unpublished builds. For released builds,
+use `--config <absolute Demo .wippy.yaml>` and the modules from `wippy.lock`.
+The `<attention>` value is the cell's Attention override. Add
+`--config <candidate.workspace.yaml>` after the Demo config only for unpublished
+module builds:
 
 ```text
-run -c --config <candidate.workspace.yaml>
+run -c --config <absolute Demo .wippy.yaml>
   -o app:gateway:addr=:8086
   -o app:db:file=<fresh database file>
   -o wippy.facade:fe_facade_url:default=http://localhost:5173
@@ -263,8 +267,8 @@ Private tools and call details are released in Session 0.8.0, `wippy/agent`
 and facade 0.6.57, which loads Web Host 1.0.74. A workspace replacement is
 needed only to test a Session or agent that is not published yet.
 
-The current cell needs the Session private-tools rule, the call-details Session,
-and Web Host 1.0.74 or its local build. Set `SESSION_SHOW_TOOL_DETAILS=full`
+The current cell uses published Session 0.8.0, agent 0.5.17 and facade 0.6.57
+from `wippy.lock`. The facade loads Web Host 1.0.74. Set `SESSION_SHOW_TOOL_DETAILS=full`
 in the runtime environment. The cell check requires `tool_approval: 1`,
 `call_details: 1` and `session_show_tool_details: full`. Run cells one at a
 time, because they share one port and one database.
@@ -281,10 +285,14 @@ Launch a cell from this repository, then run its specs from another shell. The
 ```powershell
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
 $env:SESSION_SHOW_TOOL_DETAILS = 'full'
-$env:FACADE_URL = 'http://localhost:5173'
-$env:WIPPY_CONFIG = '<workspace.yaml that replaces wippy/session>'
+Remove-Item Env:FACADE_URL, Env:WIPPY_CONFIG -ErrorAction SilentlyContinue
 make.bat run-dev
 ```
+
+The example uses the published modules and the facade's default Host. To test
+an unpublished Session or agent, set `WIPPY_CONFIG` to a workspace file that
+replaces that module before the launch. To test an unpublished Host, set
+`FACADE_URL=http://localhost:5173` and start its dev server.
 
 ```powershell
 $env:WIPPY_URL = '<the app origin that run-dev printed>'
@@ -295,7 +303,7 @@ pnpm test:e2e:tool-approval -- --project=chromium
 
 For `old-host`, keep `SESSION_SHOW_TOOL_DETAILS=full` and launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
-`old-session`, clear `WIPPY_CONFIG` to disable the current-cell Session replacement.
+`old-session`, clear `WIPPY_CONFIG` to disable any unpublished module replacements.
 Pin `wippy/session` to 0.7.0 as the table says, launch, and run
 with `TOOL_APPROVAL_CELL=old-session`. Restore the lock afterwards
 (`git checkout -- wippy.lock`). `pnpm test:e2e:tool-approval -- --list` shows the
@@ -447,8 +455,9 @@ $env:WIPPY_ATTENTION_RESTART_BROWSER = 'chromium'
 $env:WIPPY_ATTENTION_RESTART_STATE_FILE = 'C:\Projects\gen-2-chat\.local\evidence\attention-context\restart-compat-iframe-chromium.json'
 ```
 
-With Wippy running from the app candidate worktree and the exact local module
-replacement config, seed the persisted message and attachment:
+With Wippy running from the app worktree, seed the persisted message and
+attachment. Use the same module versions in both phases. A replacement config
+is needed only for unpublished builds:
 
 ```powershell
 $env:WIPPY_ATTENTION_RESTART_PHASE = 'seed'
@@ -458,8 +467,8 @@ pnpm test:e2e:attention:restart
 Stop only the exact managed Wippy process created for this cell, confirm port
 `8086` is released, and restart it with the identical executable, working
 directory, environment, `--config`, layout, engine, facade URL, and database.
-The second runtime log must again prove that the local module candidates were
-loaded. Do not delete or replace the handoff file.
+The second runtime log must again show the same module versions. Do not delete
+or replace the handoff file.
 
 Then verify recovery through a new browser context:
 
@@ -654,11 +663,11 @@ Set `SESSION_SHOW_TOOL_DETAILS=full` for current and old-host launches, and
 `SESSION_SHOW_TOOL_DETAILS=full` for a consistent environment, although 0.7.4
 has no details capability.
 
-The published Session has no `session_show_tool_details` requirement. The
+Session 0.7.4 has no `session_show_tool_details` requirement. Session 0.8.0
+declares that requirement. The
 [framework linking contract](https://wippy.ai/en/guides/components#when-values-resolve)
 resolves declared requirements, rather than requiring every supplied parameter
-to be consumed. Lint against the locked Session passed without starting the
-runtime. Recorded Session 0.7.4 availability and upgrade-seed runs also booted
+to be consumed. Recorded Session 0.7.4 availability and upgrade-seed runs booted
 with the former extra parameter. Those runs establish boot compatibility only;
 they do not verify environment override behavior on the current Session.
 The current-cell capability check requires the effective visibility from the table.
@@ -832,6 +841,12 @@ The override wins over the Demo dependency's own `attention` value:
 version: '1.0'
 override:
   'wippy.facade:attention:default': '{"enabled":true,"messageContext":{"enabled":true,"defaultInclude":false},"agentActions":{"enabled":true,"requireConfirmation":true},"visualCapture":{"enabled":true}}'
+```
+
+For unpublished Session or agent builds only, add the required replacements to
+the same file:
+
+```yaml
 workspace:
   replacements:
     wippy/session: <absolute Session checkout>/src

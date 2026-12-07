@@ -136,6 +136,13 @@ export interface CapturedSessionMessage {
   type: 'session_message'
 }
 
+export interface CapturedApprovalSurfaceCommand {
+  type: 'session_command'
+  session_id: string
+  request_id: string
+  data: { command: 'tool_approval_surface', enabled: boolean }
+}
+
 export interface ContextAttachmentReference {
   version: 1
   id: string
@@ -880,6 +887,7 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
       __wippyAttentionE2ESockets?: WebSocket[]
       __wippyAttentionE2EProtocol?: unknown[]
       __wippyAttentionE2EWire?: unknown[]
+      __wippyAttentionE2EApprovalSurfaces?: CapturedApprovalSurfaceCommand[]
       __wippyAttentionE2EPayloadMetrics?: AttentionPayloadMetrics[]
       __wippyAttentionE2EIncoming?: CapturedIncomingPacket[]
       __wippyAttentionE2ESanitizeIncoming?: (envelope: unknown, socketId: string, at: number) => CapturedIncomingPacket | undefined
@@ -893,6 +901,7 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
     wire.__wippyAttentionE2ESockets = []
     wire.__wippyAttentionE2EProtocol = []
     wire.__wippyAttentionE2EWire = []
+    wire.__wippyAttentionE2EApprovalSurfaces = []
     wire.__wippyAttentionE2EPayloadMetrics = []
     const observedSockets = new WeakSet<WebSocket>()
     const socketEvent = (socket: WebSocket, event: string, detail: Partial<AttentionSocketEvent> = {}) => {
@@ -1195,6 +1204,8 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
           })
           if (parsed?.type === 'session_message' || parsed?.type === 'session_ui_action_result')
             wire.__wippyAttentionE2EWire!.push(structuredClone(parsed))
+          if (parsed?.type === 'session_command' && parsed.data?.command === 'tool_approval_surface')
+            wire.__wippyAttentionE2EApprovalSurfaces!.push(structuredClone(parsed))
           if (parsed?.type === 'session_message') {
             const bytes = (value: unknown) => value === undefined ? 0 : new TextEncoder().encode(JSON.stringify(value)).byteLength
             const attachments = Array.isArray(parsed.data?.context_attachments) ? parsed.data.context_attachments : []
@@ -1993,6 +2004,14 @@ export async function capturedPayloadMetrics(page: Page): Promise<AttentionPaylo
     }
   }))
   return results.flat()
+}
+
+export async function capturedApprovalSurfaceCommands(page: Page, sessionId: string): Promise<CapturedApprovalSurfaceCommand[]> {
+  const perFrame = await Promise.all(page.frames().map(frame => frame.evaluate((sessionId) => {
+    const wire = window as typeof window & { __wippyAttentionE2EApprovalSurfaces?: CapturedApprovalSurfaceCommand[] }
+    return (wire.__wippyAttentionE2EApprovalSurfaces ?? []).filter(packet => packet.session_id === sessionId)
+  }, sessionId)))
+  return perFrame.flat()
 }
 
 export async function capturedWireMessages(page: Page): Promise<Array<CapturedSessionMessage | CapturedUiActionResult>> {
