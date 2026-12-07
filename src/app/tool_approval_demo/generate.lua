@@ -16,7 +16,17 @@ local SEND_INVOICE_TOOL = "app.tool_approval_demo:send_invoice_tool"
 local WIRE_FUNDS_TOOL = "app.tool_approval_demo:wire_funds_tool"
 local LOOKUP_RECORD_TOOL = "app.tool_approval_demo:lookup_record_tool"
 local WRITE_AUDIT_TOOL = "app.tool_approval_demo:write_audit_tool"
+local NOTE_INTERNAL_TOOL = "app.tool_approval_demo:note_internal_tool"
 local MAKE_FORGER_TOOL = "app.tool_approval_demo:make_forger_tool"
+local FAIL_RECORD_TOOL = "app.tool_approval_demo:fail_record_tool"
+local SLOW_RECORD_TOOL = "app.tool_approval_demo:slow_record_tool"
+local BIG_RESULT_TOOL = "app.tool_approval_demo:big_result_tool"
+local MASKED_EMAIL_TOOL = "app.tool_approval_demo:masked_email_tool"
+local SENSITIVE_RESULT_TOOL = "app.tool_approval_demo:sensitive_result_tool"
+local EMPTY_RESULT_TOOL = "app.tool_approval_demo:empty_result_tool"
+local PRIVATE_DETAILS_TOOL = "app.tool_approval_demo:private_details_tool"
+local HIDDEN_RESULT_TOOL = "app.tool_approval_demo:hidden_result_tool"
+local TEXT_RESULT_TOOL = "app.tool_approval_demo:text_result_tool"
 -- The delegate tool of an agent is named by its `delegates` entry.
 local DELEGATE_TOOL_NAME = "ask_analyst"
 
@@ -24,6 +34,7 @@ local DELEGATE_TOOL_NAME = "ask_analyst"
 type Wanted = {
     tool: string?,
     delegate: boolean?,
+    stale_internal: boolean?,
     arguments: any,
 }
 
@@ -159,27 +170,40 @@ local function handler(contract_args: any): any
         }
     end
 
-    -- A round of tool calls, or the "can't run" reply when the agent lacks a tool.
+    -- Skip tools removed at bind without discarding the other calls of a step.
     local function round(text: string, wanted: {Wanted}): any
         local calls = {}
-        for slot, item in ipairs(wanted) do
+        for _, item in ipairs(wanted) do
+            -- Missing tools must not leave ID gaps that a later round reuses.
+            local slot = #calls
             local call = nil
             if item.delegate then
                 local tool = find_tool_by_name(tools, DELEGATE_TOOL_NAME)
                 if tool then
                     call = {
-                        id = string.format("tool-approval-call-%d", first_id + slot - 1),
+                        id = string.format("tool-approval-call-%d", first_id + slot),
                         name = tool.name,
                         arguments = item.arguments,
                     }
                 end
             elseif item.tool then
-                call = call_of(item.tool, item.arguments, slot - 1)
+                call = call_of(item.tool, item.arguments, slot)
             end
-            if not call then
-                return reply(NO_TOOLS_HERE_TEXT)
+            -- Only the retry fixture forces a stale call that bind removed.
+            if not call and item.stale_internal then
+                call = {
+                    id = string.format("tool-approval-call-%d", first_id + slot),
+                    name = "note_internal",
+                    registry_id = NOTE_INTERNAL_TOOL,
+                    arguments = item.arguments,
+                }
             end
-            table.insert(calls, call)
+            if call then
+                table.insert(calls, call)
+            end
+        end
+        if #calls == 0 then
+            return reply(NO_TOOLS_HERE_TEXT)
         end
         return finish(text, calls)
     end
@@ -278,8 +302,62 @@ local function handler(contract_args: any): any
         return reply("Batch finished.")
     end
 
-    -- "ask everything": a private marked tool, a delegation call and a tool
-    -- that needs no approval under `require: marked`. Needs `require: all`.
+    -- "internal and public": bind may remove the helper under all_strict.
+    -- Only generic execution markers reach the assistant's reply.
+    if string.find(lower, "internal and public", 1, true) then
+        if done == 0 then
+            return round("", {
+                { tool = NOTE_INTERNAL_TOOL, arguments = { entry = record("internal", 1) } },
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("rec", 1) } },
+            })
+        end
+        -- Three outcomes for the helper, told apart so a test can prove where it
+        -- stopped: it ran; the Session blocked its call at dispatch; or the
+        -- Session removed it from the tool list at bind, so the model could not
+        -- call it at all ("not offered").
+        local internal_ran = false
+        local internal_blocked = false
+        local public_ran = false
+        for _, result in ipairs(results) do
+            internal_ran = internal_ran or (result.ran == true and result.tool == "note_internal")
+            internal_blocked = internal_blocked
+                or (result.executed == false and result.reason == "private_approval_config_invalid")
+            public_ran = public_ran or (result.ran == true and result.tool == "lookup_record")
+        end
+        if not public_ran then
+            return reply("Public call did not run.")
+        end
+        if internal_ran then return reply("Internal helper ran. Public call ran.") end
+        if internal_blocked then return reply("Internal helper was blocked. Public call ran.") end
+        return reply("Internal helper was not offered. Public call ran.")
+    end
+
+    -- "retry internal": force a removed tool twice, with changed arguments.
+    -- The Session must stop the turn after the second attempt, without a name.
+    if string.find(lower, "retry internal", 1, true) then
+        if done == 0 then
+            return round("", {
+                { tool = NOTE_INTERNAL_TOOL, stale_internal = true, arguments = { entry = record("internal", 1) } },
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("rec", 1) } },
+            })
+        end
+        if done == 2 then
+            local blocked = false
+            local public_ran = false
+            for _, result in ipairs(results) do
+                blocked = blocked or (result.executed == false and result.reason == "private_approval_config_invalid")
+                public_ran = public_ran or (result.ran == true and result.tool == "lookup_record")
+            end
+            if blocked and public_ran then
+                return round("", {
+                    { tool = NOTE_INTERNAL_TOOL, stale_internal = true, arguments = { entry = record("internal", 2) } },
+                })
+            end
+        end
+        return reply("Retry guard did not stop the turn.")
+    end
+
+    -- "ask everything": skip the invalid private marked tool; keep both public calls.
     if string.find(lower, "ask everything", 1, true) then
         if done == 0 then
             return round("", {
@@ -291,9 +369,7 @@ local function handler(contract_args: any): any
         -- The results are not in model order. The Session lists the results of
         -- plain calls first, in model order, and the results of delegation
         -- calls after them, so the delegation result comes last. Find each
-        -- result by what it holds, not by its place. Say "Everything ran."
-        -- only when the audit entry, the record and the delegation all
-        -- succeeded.
+        -- result by what it holds, not by its place.
         local audit_ran = false
         local record_ran = false
         local analyst_ran = false
@@ -306,10 +382,13 @@ local function handler(contract_args: any): any
                 analyst_ran = true
             end
         end
-        if audit_ran and record_ran and analyst_ran then
-            return reply("Everything ran.")
+        if audit_ran then
+            return reply("Configuration-error tool unexpectedly ran.")
         end
-        return reply("Not everything ran: " .. tostring(json.encode(results)))
+        if record_ran and analyst_ran then
+            return reply("Configuration-error tool did not run. Public and delegation calls ran.")
+        end
+        return reply("Public or delegation call did not run.")
     end
 
     -- "forge decision": an artifact whose script tries to decide for the user,
@@ -341,6 +420,103 @@ local function handler(contract_args: any): any
             return round("", { { tool = DELETE_RECORD_TOOL, arguments = { record = record("rec", 1) } } })
         end
         return reply(single_call_text())
+    end
+
+    -- Phase 0 gallery phrases. Keep the earlier approval scripts unchanged.
+    if string.find(lower, "think demo", 1, true) then
+        return reply("<think>\nI will read the fixture request.\nI will compare the available records.\nI will check the result before answering.\nI can now give a short answer.\n</think>\nThe fixture record is ready.")
+    end
+
+    if string.find(lower, "think open", 1, true) then
+        return reply("<think>\nI will read the fixture request.\nI am still comparing the available records.\nThe reasoning tag is deliberately left open.")
+    end
+
+    if string.find(lower, "fail one", 1, true) then
+        if done == 0 then
+            return round("", { { tool = FAIL_RECORD_TOOL, arguments = { record = record("fail", 1) } } })
+        end
+        return reply("The fixture failed. No record was changed.")
+    end
+
+    if string.find(lower, "slow one", 1, true) then
+        if done == 0 then
+            return round("", { { tool = SLOW_RECORD_TOOL, arguments = { record = record("slow", 1) } } })
+        end
+        return reply("The slow fixture finished.")
+    end
+
+    if string.find(lower, "big result", 1, true) then
+        if done == 0 then
+            return round("", { { tool = BIG_RESULT_TOOL, arguments = { record = record("big", 1) } } })
+        end
+        return reply("The large fixture result is ready.")
+    end
+
+    if string.find(lower, "many tools", 1, true) then
+        if done == 0 then
+            return round("", {
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("many", 1) } },
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("many", 2) } },
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("many", 3) } },
+                { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("many", 4) } },
+            })
+        end
+        return reply("Looked up all four fixture records.")
+    end
+
+    -- Phase 1 call-details phrases. Keep all existing scripts above unchanged.
+    if string.find(lower, "fifty calls", 1, true) then
+        if done == 0 then
+            local wanted: {Wanted} = {}
+            -- One round, two model steps including the final reply. Distinct
+            -- arguments cannot trip the repeated-identical-round guard.
+            for number = 1, 50 do
+                table.insert(wanted, { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("fifty", number) } })
+            end
+            return round("", wanted)
+        end
+        return reply("All 50 fixture calls finished.")
+    end
+
+    if string.find(lower, "invalid details", 1, true) then
+        if done == 0 then
+            -- The caller rejects malformed JSON, but does not validate input_schema.
+            return round("", { { tool = LOOKUP_RECORD_TOOL, arguments = "{" } })
+        end
+        return reply("The invalid fixture was not run.")
+    end
+
+    local details_tool = nil
+    local details_arguments: any = { record = record("details", 1) }
+    if string.find(lower, "masked email", 1, true) then
+        details_tool = MASKED_EMAIL_TOOL
+        details_arguments = { email = "b3-writeonly-41c9@example.test", label = "Public contact" }
+    elseif string.find(lower, "masked approval", 1, true) then
+        details_tool = "app.tool_approval_demo:masked_email_approval_tool"
+        details_arguments = { email = "b3-writeonly-41c9@example.test", label = "Public contact" }
+    elseif string.find(lower, "sensitive result", 1, true) then
+        details_tool = SENSITIVE_RESULT_TOOL
+    elseif string.find(lower, "empty details", 1, true) then
+        details_tool = EMPTY_RESULT_TOOL
+        details_arguments = { kind = "empty" }
+    elseif string.find(lower, "null details", 1, true) then
+        details_tool = EMPTY_RESULT_TOOL
+        details_arguments = { kind = "null" }
+    elseif string.find(lower, "private details", 1, true) then
+        details_tool = PRIVATE_DETAILS_TOOL
+        details_arguments = { entry = "B3_PRIVATE_ARGUMENT_61ad" }
+    elseif string.find(lower, "hidden details", 1, true) then
+        details_tool = HIDDEN_RESULT_TOOL
+    elseif string.find(lower, "hidden error", 1, true) then
+        details_tool = "app.tool_approval_demo:hidden_error_tool"
+    elseif string.find(lower, "text details", 1, true) then
+        details_tool = TEXT_RESULT_TOOL
+    end
+    if details_tool then
+        if done == 0 then
+            return round("", { { tool = details_tool, arguments = details_arguments } })
+        end
+        return reply("The details fixture finished.")
     end
 
     -- The analyst agent that "ask everything" delegates to. It answers the
