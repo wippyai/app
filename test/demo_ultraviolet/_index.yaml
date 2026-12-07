@@ -33,12 +33,18 @@ entries:
     imports:
       shape: demo.ultraviolet.test:shape
       check_util: demo.ultraviolet.test:check_util
+  - name: layout
+    kind: library.lua
+    source: file://../module/layout.lua
+    imports:
+      board: demo.ultraviolet.test:board
   - name: check_layout
     kind: library.lua
     source: file://../module/check/layout.lua
     imports:
       board: demo.ultraviolet.test:board
       claims: demo.ultraviolet.test:claims
+      layout: demo.ultraviolet.test:layout
   - name: specs
     kind: library.lua
     source: file://specs.lua

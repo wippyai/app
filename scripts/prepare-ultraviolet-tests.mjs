@@ -27,7 +27,7 @@ const files = [
   ['test/demo_ultraviolet/publish_stub.lua', 'src/tests/publish_stub.lua'],
   ...['seed.lua', 'dataset.lua', 'points.lua', '_index.yaml'].map(name =>
     [`src/demo_ultraviolet/${name}`, `src/demo_ultraviolet/${name}`]),
-  ...['board.lua', 'claims.lua', 'shape.lua', 'frame.lua', 'check/util.lua', 'check/layout.lua'].map(name =>
+  ...['board.lua', 'claims.lua', 'shape.lua', 'frame.lua', 'layout.lua', 'check/util.lua', 'check/layout.lua'].map(name =>
     [path.join(moduleRoot, 'src', name), `src/module/${name}`]),
   [path.join(moduleRoot, 'src/components/_index.yaml'), 'src/components/_index.yaml'],
 ]
