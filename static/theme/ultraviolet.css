@@ -275,19 +275,24 @@ aside[aria-label="App sidebar"] .text-surface-500 {
   background: var(--uv-hover) !important;
   color: var(--uv-text) !important;
 }
-/* Content starts at the frame's inset, without a second renderer inset. This
-   reduces internal padding only; the engine's outer sizing stays unchanged.
-   Only the Ultraviolet demo page sets the two variables below on its board, so every other page keeps the
-   module's 0.75rem. The variables inherit into the tile shadow roots; these rules cannot name the page. */
-.board[data-page-url$="/demo_ultraviolet"] {
+/* Content starts at the frame's inset, without a second renderer inset. This reduces internal padding only; the
+   engine's outer sizing stays unchanged. Only the board of the Ultraviolet demo page sets the two variables, and a
+   style query reads them inside the tile shadow roots. A rule that read a variable without a fallback would reset
+   the padding of every other page, and a fallback would override the narrow-tile padding of the module. So a page
+   without the variables matches no rule here and keeps the module's own padding. */
+.board[data-page-url$="/pages/demo_ultraviolet"] {
   --uv-tile-inset-inline: 0px;
   --uv-stats-inset-top: 14px;
 }
-.dash-kpi--hero,
-.dash-chart,
-.dash-stats { padding-inline: var(--uv-tile-inset-inline, 0.75rem); }
+@container style(--uv-tile-inset-inline: 0px) {
+  .dash-kpi--hero,
+  .dash-chart,
+  .dash-stats { padding-inline: 0; }
+}
 @container tile (min-width: 1200px) {
-  .dash-stats { padding-block-start: var(--uv-stats-inset-top, 0.75rem); }
+  @container style(--uv-stats-inset-top: 14px) {
+    .dash-stats { padding-block-start: 14px; }
+  }
 }
 @container board (min-width: 1000px) {
   /* Join the quiet narrative without changing either tile's size claim.

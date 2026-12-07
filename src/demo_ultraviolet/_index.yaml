@@ -312,7 +312,7 @@ entries:
       description: Labelled methodology for equal periods, complete weekly coverage, model filter scope, disjoint token kinds and synthetic scenario cost source.
       func: demo.ultraviolet:read_supporting
       args_schema: *no_args
-      example: { args: {}, data: { text: "### Methodology and source\n\nEqual 90-day totals; rounded growth. Disjoint token kinds; scenario costs, not provider prices.\n\nModel filters calls, cost, tokens and cache share; others stay All models. Source: demo-ultraviolet-v1." } }
+      example: { args: {}, data: { text: "### Methodology and source\n\nEqual 90-day totals; rounded growth. Disjoint token kinds; scenario costs, not provider prices.\n\nModel filters calls, cost, tokens and cache share; others stay All models. Reading strip: cache share and total tokens follow the Model filter; the other readings are for all models. Source: demo-ultraviolet-v1." } }
   - name: scope_notes
     kind: registry.entry
     meta:
