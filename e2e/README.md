@@ -1022,6 +1022,172 @@ check history and every frame during the call, after completion and after a
 reload. Prepare the updated fixtures before these runs. Chromium, Firefox and
 WebKit all run these cases. No extra sign-in is used for observing tabs.
 
+## Thinking cells (P2-D7)
+
+`playwright.thinking.config.ts` runs Chromium, Firefox and WebKit through the
+facade. It starts no runtime or web server. The coordinator prepares the Demo
+fixtures with the existing `make.bat prepare-e2e` workflow, builds the Host
+assets, and owns the Wippy instance and browser runs. The normal Demo keeps
+thinking off. No default configuration or `.env` value is changed by the suite.
+
+Use the `tool-approval-fixtures` profile and `TOOL_APPROVAL_DEV_FIXTURES=true`.
+The profile registers `thinking_full_agent`, `thinking_summary_agent` and
+`thinking_none_agent` under `app.tool_approval_demo`. Their titles are
+`Thinking Full Fixture`, `Thinking Summary Fixture` and `Thinking None Fixture`.
+Each uses the deterministic provider, the call-details trait with its stated
+thinking level, and the existing fixture tools and approval trait.
+
+The cell controls the runtime settings. Set the same cell name in the
+Playwright process. The suite checks capabilities and the effective session
+level before sending a fixture phrase.
+
+| `E2E_THINKING_CELL` | `SESSION_SHOW_THINKING` | `SESSION_THINKING_STREAM` | `SESSION_SHOW_TOOL_DETAILS` | Expected text |
+| --- | --- | --- | --- | --- |
+| `live` | `full` | `live` | `full` | Full-agent deltas, then masked REST text. |
+| `after-step` | `full` | `after_step` | `full` | Markers while running, then masked REST text. |
+| `summary` | `summary` | `live` | `full` | Label and timer, with no thinking text. |
+| `off` | `none` | `live` | `full` | No provider-thinking box or thinking stream. |
+
+Keep `APP_PORT`, `WIPPY_URL`, `APP_BASE_URL`, `PUBLIC_API_URL`, the gateway
+override and the facade URL consistent with the checkout's run card. Set
+`SESSION_TOOL_APPROVAL_ENFORCEMENT=enforce`. Use the current Session and llm
+workspace replacements for the main cells, and the current Host assets through
+the facade. Use the existing deterministic title fixture with
+`-o wippy.session:title_function_id:default=app.attention_e2e:title`.
+The token-rotation test reuses the existing same-origin parent harness and
+`app.views:attention-tracer` from the prepared e2e runtime. The harness requires
+the built Host `iframe.html` and entry modules, served from the facade URL.
+
+Set `USERSPACE_USER_DEFAULT_ADMIN_EMAIL` and
+`USERSPACE_USER_DEFAULT_ADMIN_PASSWORD` for facade sign-in. In `live` and
+`after-step`, also seed a different local user with access to the public
+fixture agents, then set `E2E_THINKING_SECOND_EMAIL` and
+`E2E_THINKING_SECOND_PASSWORD`. Missing second-user credentials fail the
+isolation test. The test reuses the facade login helper in a separate context,
+checks different user IDs, and checks that the first session's REST reads are
+denied. Expected denials use Playwright's request client. Browser traffic
+still permits no failed request or HTTP error.
+
+Every phrase accepts the existing `#<tag>` suffix. Tests generate a unique tag
+and use it to identify answers, thinking and tool arguments.
+
+| Phrase | Provider behavior |
+| --- | --- |
+| `think text`, `think summary`, `think progress` | Two deltas with the named kind, then a tagged answer. |
+| `think withheld` | An empty thinking chunk and withheld metadata, then an answer. |
+| `no thinking` | An answer with no thinking evidence. |
+| `think steps` | Thinking, lookup, thinking, lookup, then an answer. |
+| `think big` | Exactly 102400 UTF-8 bytes in 100 chunks, 50 lookup calls, then an answer. |
+| `think inject` | Literal HTML, script and artifact tags, U+202E, U+200D and Markdown, then an answer. |
+| `think slow` | Two chunks with a 20-second pause after each, so Stop can interrupt capture. |
+| `think secret` | The existing writeOnly email tool, then thinking containing that exact email split across two chunks. |
+| `think only` | Thinking with no answer or calls. Session must not store an assistant row. |
+| `think error` | Thinking followed by a provider exception after two seconds. |
+
+The provider makes no network calls. It sends `thinking`, answer `chunk` and
+`tool_call` chunks to `contract_args.stream.reply_to` and `.topic`. Session
+must drop raw tool-call chunks and create its own thinking markers. The
+provider returns the complete concatenated text and kind in metadata. REST
+text appears only in `details.thinking.text`. The live cell deliberately
+demonstrates that split sensitive values can reach live deltas; the
+`after-step` cell must expose only `[hidden: sensitive]` in the completed text.
+
+Run the main and visual phases separately for every current cell:
+
+```powershell
+$env:E2E_THINKING_PEER = 'current'
+$env:E2E_THINKING_CELL = 'live' # match the already running cell
+$env:E2E_THINKING_PHASE = 'main'
+pnpm test:e2e:thinking
+$env:E2E_THINKING_PHASE = 'visual'
+pnpm test:e2e:thinking
+```
+
+`thinking.spec.ts` checks wire filtering, REST projection, Host chat and the
+actual `<wippy-chat>` on `/home/components?tab=chat`. Every executed test
+checks that the chat element is defined and rendered. Console errors, page
+errors, HTTP errors and failed requests fail teardown. Recovery tests hold
+real REST responses or terminal socket notifications. Only the revision test
+injects a content-free update. No test replaces provider text or a history row.
+The permission test puts a probe string on the element's public `text`
+property to prove that ancestor preferences cannot raise a summary row.
+The suite covers edits to a composer draft and checks the next outgoing
+message. The current Host has no message-edit control for a stored message.
+Stopped, error and thinking-only steps have no stored assistant row, so their
+reload assertions require no restored partial box.
+Rows with no thinking evidence add no box, so `think steps` has exactly two
+boxes. The Host shows no box for a `not_captured` row with kind `none` and no
+measured duration. A `not_captured` row with a measured duration (a stopped
+or failed step) keeps its box.
+
+`thinking-visual.spec.ts` saves light and dark captures at 1280 px and 390 px
+under `test-results/thinking`. It checks DOM state before each capture and
+masks timer, duration-label and message-time text. Captures include hidden,
+summary, full, withheld, not-captured, running, stopped and error states.
+Screenshots are review artifacts, not approved baseline comparisons.
+
+Run compatibility cells separately with `E2E_THINKING_PHASE=main` and
+`E2E_THINKING_CELL=live`:
+
+| `E2E_THINKING_PEER` | Spec and coordinator setup |
+| --- | --- |
+| `old-session` | `thinking-old-session.spec.ts`. Pin and install Session 0.8.0 with no Session workspace replacement. Use the thinking Host and llm. The spec checks the installed vendor digest and missing thinking capability. Answers and calls must work without thinking boxes. |
+| `old-host` | `thinking-old-host.spec.ts`. Use the thinking Session and llm, with facade URL `https://web-host.wippy.ai/webcomponents-1.0.74`. Use the live cell's runtime settings. Provider thinking must be ignored, while answers, calls, approvals and the existing `think demo` tag box work. |
+
+## Phase 3 viewer check
+
+The coordinator starts the cell with the Phase 3 Session and Host changes,
+the deterministic thinking fixtures, and these runtime settings:
+
+```text
+SESSION_SHOW_TOOL_DETAILS=full
+SESSION_SHOW_THINKING=full
+SESSION_THINKING_STREAM=live
+SESSION_DETAILS_VIEWER_CHECK=true
+```
+
+In `src/app/security/_index.yaml`, add this policy to deny thinking reads for
+the `app.security:user` group. Keep the admin's `admin.all_access` policy.
+
+```yaml
+  - name: user.hide_thinking
+    kind: security.policy
+    groups:
+      - app.security:user
+    policy:
+      resources: '*'
+      actions:
+        - session.details.read
+      conditions:
+        - field: meta.part
+          operator: eq
+          value: thinking
+      effect: deny
+```
+
+Seed a separate user in `app.security:user` with access to the thinking
+fixtures. Set `E2E_THINKING_SECOND_EMAIL` and
+`E2E_THINKING_SECOND_PASSWORD` in `.env`. Admin credentials use the existing
+`USERSPACE_USER_DEFAULT_ADMIN_EMAIL` and
+`USERSPACE_USER_DEFAULT_ADMIN_PASSWORD` variables.
+
+Set `WIPPY_URL` and `APP_BASE_URL` to the running cell URL, and set
+`WIPPY_LOG_FILE` to its absolute log path. Run against the existing cell:
+
+```powershell
+$env:E2E_THINKING_CELL = 'live'
+$env:E2E_THINKING_PEER = 'current'
+npx --no-install playwright test -c playwright.viewer-check.config.ts
+```
+
+The config selects only `thinking-viewer-check.spec.ts` in Chromium, Firefox
+and WebKit. It retains `testMatch` when the coordinator's installed-browser
+config replaces the projects. Run output goes to
+`test-results/viewer-check-run`. The admin and user tests save 1280 px wide
+screenshots to `test-results/viewer-check/<browser>-<admin|user>.png`.
+The audit test reads the running cell log after requests settle and polls
+for each owner's record for up to 10 seconds.
+
 ## Adding tests
 
 - Use `helpers/login.ts` (`loginAsAdmin`, `navigateHostTo`) to skip boilerplate.

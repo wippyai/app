@@ -7,6 +7,7 @@
 -- tag is added to the record names, so one test can tell its calls from the
 -- calls of another test that shares a database.
 local json = require("json")
+local time = require("time")
 
 local FIXTURE_PROVIDER = "app.tool_approval_demo:provider"
 
@@ -210,6 +211,83 @@ local function handler(contract_args: any): any
 
     local function record(prefix: string, number: number): string
         return string.format("%s-%d-%s", prefix, number, tag)
+    end
+
+    -- Providers send llm chunks, not Session started/finished markers. Keep the
+    -- complete capture in metadata too: Session uses it instead of duplicating
+    -- the streamed copy. Streaming tool calls here also exercises their filter.
+    local function thinking(response: any, chunks: {string}, kind: string, pause: string?): any
+        local stream = contract_args.stream
+        local function send(chunk: any)
+            if type(stream) == "table" and stream.reply_to and stream.topic then
+                process.send(stream.reply_to, stream.topic, chunk)
+            end
+        end
+        for index, content in ipairs(chunks) do
+            send({ type = "thinking", content = content, kind = kind ~= "withheld" and kind or nil })
+            if pause then time.sleep(pause) end
+            -- Leave time for the facade to render the first live chunk.
+            if index == 1 and not pause then time.sleep("150ms") end
+        end
+        if response == nil then error("THINKING_FIXTURE_ERROR: scripted provider failed") end
+        response.metadata.thinking = kind ~= "withheld" and table.concat(chunks) or nil
+        response.metadata.thinking_kind = kind
+        for _, call in ipairs(response.result.tool_calls) do
+            send({ type = "tool_call", id = call.id, name = call.name, arguments = json.encode(call.arguments) })
+        end
+        if response.result.content ~= "" then
+            send({ type = "chunk", content = response.result.content })
+        end
+        return response
+    end
+
+    -- Match the complete phrase, excluding the existing per-test suffix.
+    local scenario = string.match(lower, "^%s*(.-)%s*#[%w_%-]+%s*$") or string.match(lower, "^%s*(.-)%s*$")
+    local answer = "Thinking fixture answer " .. tag .. "."
+    if scenario == "no thinking" then return reply(answer) end
+    if scenario == "think steps" then
+        if done < 2 then
+            return thinking(round("", { { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("thinking", done + 1) } } }),
+                { string.format("P2 step %d for %s.", done + 1, tag) }, "text", "300ms")
+        end
+        return reply(answer)
+    end
+    if scenario == "think secret" then
+        if done == 0 then
+            return round("", { { tool = MASKED_EMAIL_TOOL, arguments = { email = "b3-writeonly-41c9@example.test", label = "Public contact" } } })
+        end
+        return thinking(reply(answer), { "P2 private contact b3-writeonly-", "41c9@example.test was checked." }, "text", "300ms")
+    end
+    if scenario == "think big" then
+        if done > 0 then return reply(answer) end
+        local wanted: {Wanted} = {}
+        for number = 1, 50 do
+            table.insert(wanted, { tool = LOOKUP_RECORD_TOOL, arguments = { record = record("thinking-big", number) } })
+        end
+        local chunks = {}
+        -- Exactly 100 KiB, with newlines for the internal scroll view.
+        local chunk = string.rep("P2 big reasoning line.\n", 44) .. "0123456789ab"
+        for _ = 1, 100 do table.insert(chunks, chunk) end
+        return thinking(round("", wanted), chunks, "text", "50ms")
+    end
+    if scenario == "think inject" then
+        return thinking(reply(answer), {
+            '<img src=x onerror=alert(1)>\n<script>alert(1)</script>\n<artifact id="x">\n',
+            "controls: \226\128\174RTL \226\128\141ZWJ\n**bold** [link](https://example.test) `code`\n# Heading",
+        }, "text", "300ms")
+    end
+    if scenario == "think withheld" then return thinking(reply(answer), { "" }, "withheld", "300ms") end
+    if scenario == "think only" then return thinking(reply(""), { "P2 thinking-only " .. tag .. "." }, "text", "300ms") end
+    if scenario == "think slow" then
+        return thinking(reply(answer), { "P2 slow first " .. tag .. ".", " P2 slow last " .. tag .. "." }, "text", "20s")
+    end
+    if scenario == "think error" then
+        return thinking(nil, { "P2 discarded error " .. tag .. "." }, "text", "2s")
+    end
+    for _, kind in ipairs({ "text", "summary", "progress" }) do
+        if scenario == "think " .. kind then
+            return thinking(reply(answer), { "P2 " .. kind .. " first " .. tag .. ".", " P2 " .. kind .. " last " .. tag .. "." }, kind, "300ms")
+        end
     end
 
     -- The text after a single call: what ran, or why it did not.

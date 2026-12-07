@@ -15,6 +15,7 @@ entries:
     source: file://generate.lua
     modules:
       - json
+      - time
     imports: {}
     method: handler
 
@@ -699,6 +700,61 @@ entries:
           result: summary
           error: none
           timing: summary
+      - id: wippy.session.traits:tool_approval
+      - id: app.tool_approval_demo:fixture_tools
+
+  # Phase 2 levels are bounded again by the coordinator's Session cell.
+  - name: thinking_full_agent
+    kind: registry.entry
+    meta:
+      name: thinking-full-fixture-agent
+      type: agent.gen1
+      title: Thinking Full Fixture
+      group: Test fixtures
+      class: [public]
+    prompt: Use the scripted thinking phrases.
+    model: tool-approval-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.session.traits:call_details
+        context:
+          thinking: full
+      - id: wippy.session.traits:tool_approval
+      - id: app.tool_approval_demo:fixture_tools
+
+  - name: thinking_summary_agent
+    kind: registry.entry
+    meta:
+      name: thinking-summary-fixture-agent
+      type: agent.gen1
+      title: Thinking Summary Fixture
+      group: Test fixtures
+      class: [public]
+    prompt: Use the scripted thinking phrases.
+    model: tool-approval-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.session.traits:call_details
+        context:
+          thinking: summary
+      - id: wippy.session.traits:tool_approval
+      - id: app.tool_approval_demo:fixture_tools
+
+  - name: thinking_none_agent
+    kind: registry.entry
+    meta:
+      name: thinking-none-fixture-agent
+      type: agent.gen1
+      title: Thinking None Fixture
+      group: Test fixtures
+      class: [public]
+    prompt: Use the scripted thinking phrases.
+    model: tool-approval-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.session.traits:call_details
+        context:
+          thinking: none
       - id: wippy.session.traits:tool_approval
       - id: app.tool_approval_demo:fixture_tools
 

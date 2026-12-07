@@ -1,4 +1,5 @@
 import type { ConsoleMessage, Frame, FrameLocator, Page, Response } from '@playwright/test'
+import process from 'node:process'
 
 /**
  * CSS selector for an outer wippy host iframe, for a build that wraps the
@@ -68,9 +69,9 @@ export async function getDemoFrame(page: Page): Promise<FrameLocator> {
  * the env vars are missing this throws instead of using a default, so a broken
  * auth setup fails at once.
  */
-export async function loginAsAdmin(page: Page) {
-  const email = process.env.USERSPACE_USER_DEFAULT_ADMIN_EMAIL
-  const password = process.env.USERSPACE_USER_DEFAULT_ADMIN_PASSWORD
+export async function loginAsAdmin(page: Page, credentials?: { email: string, password: string }) {
+  const email = credentials?.email ?? process.env.USERSPACE_USER_DEFAULT_ADMIN_EMAIL
+  const password = credentials?.password ?? process.env.USERSPACE_USER_DEFAULT_ADMIN_PASSWORD
   if (!email || !password) {
     throw new Error(
       'Missing USERSPACE_USER_DEFAULT_ADMIN_EMAIL / _PASSWORD env vars. '
@@ -84,15 +85,18 @@ export async function loginAsAdmin(page: Page) {
   const failedResponses: string[] = []
   const onConsole = (message: ConsoleMessage) => {
     const text = message.text()
-    if (text.startsWith('Facade initialization failed:'))
+    if (text.startsWith('Facade initialization failed:')) {
       consoleSignals.push('facade_initialization_failed')
+    }
     else if (text.startsWith('Wippy critical error:')) {
       consoleSignals.push('wippy_critical_error')
     }
-    else if (text.startsWith('Failed to load extra script:'))
+    else if (text.startsWith('Failed to load extra script:')) {
       consoleSignals.push('extra_script_failed')
-    else if (message.type() === 'error')
+    }
+    else if (message.type() === 'error') {
       consoleSignals.push('unclassified_console_error')
+    }
   }
   const onResponse = (response: Response) => {
     if (response.status() < 400)
