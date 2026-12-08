@@ -144,8 +144,22 @@ test('summary agent runs with a label and timer and never exposes live text', as
 test('thinking-only step: invalidated live response has no stored assistant row', async ({ page, capture, thinkingWire: wire }) => {
   const scope = await openThinkingChat(page, capture, wire)
   const sessionId = await sessionIdOf(page)
+  const sent = wire.frames.length
   await sendMessage(scope, `think only #${newTag()}`)
-  await expect.poll(() => wire.frames.some(frame => frame.data?.type === 'invalidate')).toBe(true)
+  if (CELL === 'off') {
+    // With thinking off the Session drops the step's thinking, so it never
+    // announces the step: no response_started, and nothing to invalidate.
+    await expect.poll(() => {
+      const states = wire.frames.slice(sent).map(frame => frame.data?.type === 'update' ? frame.data.status : undefined)
+      return states.includes('running') && states.lastIndexOf('idle') > states.indexOf('running')
+    }).toBe(true)
+    const kinds = wire.frames.slice(sent).map(frame => frame.data?.type)
+    expect(kinds).not.toContain('response_started')
+    expect(kinds).not.toContain('invalidate')
+  }
+  else {
+    await expect.poll(() => wire.frames.some(frame => frame.data?.type === 'invalidate')).toBe(true)
+  }
   await idle(scope)
   const rows = await history(page)
   expect(rows.filter(row => row.type === 'assistant')).toEqual([])
@@ -267,7 +281,9 @@ test('answer copy, conversation copy, edited draft and next send exclude thinkin
   const row = rows.find(row => row.type === 'assistant')!
   await assertStoredBox(scope, row)
   await interceptClipboard(page)
-  await scope.locator(`.chat-message[data-message-id="${row.message_id}"] .chat-message__time`).click()
+  // Find the answer by its text: without a turn-end thinking read (the off cell)
+  // the live row keeps its response ID until a reload.
+  await scope.locator('.chat-message', { hasText: row.data! }).locator('.chat-message__time').click()
   const copies = await page.evaluate(() => (window as unknown as { __thinkingCopies: string[] }).__thinkingCopies)
   expect(copies.length).toBeGreaterThan(0)
   expect(copies.join('\n')).toContain(row.data!)

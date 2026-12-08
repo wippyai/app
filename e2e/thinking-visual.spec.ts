@@ -84,8 +84,20 @@ for (const theme of ['light', 'dark'] as const) {
       await idle(scope)
       scope = await openThinkingChat(page, capture, wire)
       const invalidations = wire.frames.filter(frame => frame.data?.type === 'invalidate').length
+      const sent = wire.frames.length
       await sendMessage(scope, `think only #${newTag()}`)
-      await expect.poll(() => wire.frames.filter(frame => frame.data?.type === 'invalidate').length).toBeGreaterThan(invalidations)
+      if (CELL === 'off') {
+        // With thinking off the Session never announces a thinking-only step, so
+        // there is nothing to invalidate. Wait for the turn to end instead.
+        await expect.poll(() => {
+          const states = wire.frames.slice(sent).map(frame => frame.data?.type === 'update' ? frame.data.status : undefined)
+          return states.includes('running') && states.lastIndexOf('idle') > states.indexOf('running')
+        }).toBe(true)
+        expect(wire.frames.slice(sent).map(frame => frame.data?.type)).not.toContain('response_started')
+      }
+      else {
+        await expect.poll(() => wire.frames.filter(frame => frame.data?.type === 'invalidate').length).toBeGreaterThan(invalidations)
+      }
       await idle(scope)
       await expect(scope.locator(T.box)).toHaveCount(0)
       await take('thinking-only-no-stored-row', scope.locator('.chat-message-list'))
