@@ -15,23 +15,12 @@ local function chart(data, kind, x, y, label, series)
         options = { kind = kind, label = label } }
 end
 
--- Rules that serve only this page. The @container rules stay in the theme,
--- because page CSS accepts @media and @supports only.
+-- Rules that serve only this page. The @container rules stay in the theme, because page CSS accepts
+-- @media and @supports only. The daily panel veil stays in the theme for the core layout test.
 local PAGE_CSS = [[
 [data-page-name="demo-ultraviolet"] [data-tile-name="sessions"] { --uv-support-columns: minmax(0, 1fr); }
 [data-page-name="demo-ultraviolet"] .frame:not(.frame--inline) { margin: calc(var(--dash-frame-margin) - 4px); }
 [data-page-name="demo-ultraviolet"] .frame:not(.frame--inline) .frame__body { padding: calc(var(--dash-frame-padding) + 4px); }
-[data-page-name="demo-ultraviolet"] [data-wippy-panel-mount="daily"]::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border-radius: var(--p-content-border-radius);
-  background: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass);
-  box-shadow: var(--uv-card-shadow);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  pointer-events: none;
-}
 ]]
 
 function M.spec()

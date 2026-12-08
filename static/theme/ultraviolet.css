@@ -294,6 +294,26 @@ aside[aria-label="App sidebar"] .text-surface-500 {
     .dash-stats { padding-block-start: 14px; }
   }
 }
+/* These three rules stay in the theme: the core's opt-in layout test reads them from this file. */
+/* The plot and its context now share one tile and one surface. */
+.board[data-page-url$="/demo_ultraviolet"] [data-wippy-panel-mount="daily"]::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: var(--p-content-border-radius);
+  background: var(--uv-card-veil), var(--uv-card-aurora), var(--uv-card-glass);
+  box-shadow: var(--uv-card-shadow);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  pointer-events: none;
+}
+.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.board[data-page-url$="/demo_ultraviolet"] .frame[data-tile-id="daily"]::before { display: none; }
 @container board (min-width: 1000px) {
   /* Join the quiet narrative without changing either tile's size claim.
      The notes reuse the growth footer and the two inner frame insets. */
