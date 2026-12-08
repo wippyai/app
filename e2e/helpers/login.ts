@@ -60,6 +60,12 @@ export async function getDemoFrame(page: Page): Promise<FrameLocator> {
 }
 
 /**
+ * Pages that a chat helper (`openDetailsChat`, `openThinkingChat`) has signed in.
+ * One shared set lets a test use both helpers on one page without a second sign-in.
+ */
+export const signedInPages = new WeakSet<Page>()
+
+/**
  * Sign in to the wippy host with the seeded admin credentials from `.env`.
  * Returns once the authenticated application shell is visible. Managed Web
  * Fragment layout may keep the outer URL at `/`, while other layouts redirect

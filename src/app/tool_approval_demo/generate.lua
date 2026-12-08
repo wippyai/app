@@ -490,6 +490,26 @@ local function handler(contract_args: any): any
         return reply(string.format("Looked up %s.", tostring(results[1].record)))
     end
 
+    -- Exceed the default ten approval requests in one turn, without dispatch.
+    if scenario == "approval limit" then
+        if done == 0 then
+            local wanted: {Wanted} = {}
+            for number = 1, 11 do
+                table.insert(wanted, { tool = DELETE_RECORD_TOOL, arguments = { record = record("limited", number) } })
+            end
+            return round("", wanted)
+        end
+        return reply("The approval limit fixture finished.")
+    end
+
+    -- Leave time for the coordinator to stop the runtime after the seed exits.
+    if scenario == "restart slow" then
+        if done == 0 then
+            return round("", { { tool = SLOW_RECORD_TOOL, arguments = { record = record("restart", 1) } } })
+        end
+        return reply("The restart fixture finished.")
+    end
+
     -- "approve one" and "deny reason": one marked call, then the text for the
     -- decision. Every other single-call scenario (Stop, expiry, reload, two
     -- windows, steering, phone width) uses "approve one" too.

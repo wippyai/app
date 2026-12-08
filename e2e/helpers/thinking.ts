@@ -4,7 +4,7 @@ import type { Scope } from './tool-approval'
 import process from 'node:process'
 import { idle, sessionRead, settleBeforeReload } from './call-details'
 import { test as base, expect } from './capture'
-import { getHostFrame, loginAsAdmin, pageIframeSelector } from './login'
+import { getHostFrame, loginAsAdmin, pageIframeSelector, signedInPages } from './login'
 import { FIXTURES_ON, FIXTURES_SKIP_REASON, newTag, SEL, sendMessage, sessionCapabilities, sessionIdOf } from './tool-approval'
 
 export { expect, idle, newTag, SEL, sendMessage, sessionIdOf, sessionRead, settleBeforeReload }
@@ -75,6 +75,8 @@ export class ThinkingWire {
   readonly bodies: unknown[] = []
   readonly problems: string[] = []
   readonly sessions = new Map<Page, string>()
+  /** Exact network log lines of cancellations that a test caused and checked itself. */
+  readonly acceptedCancellations: string[] = []
   private readonly reads: Promise<void>[] = []
   private readonly sockets = new Set<WebSocketRoute>()
   connections = 0
@@ -157,13 +159,29 @@ export const test = base.extend<{ thinkingWire: ThinkingWire }>({
     if (info.status !== 'skipped') {
       // Every scenario also proves the facade's actual chat web component loaded.
       for (const [target, sessionId] of wire.sessions) {
-        if (!target.isClosed())
-          await openWebChat(target, capture, sessionId)
+        if (target.isClosed())
+          continue
+        // At phone width the Demo Components page keeps the Host side menu open, so the
+        // embedded chat has no message area. This check is about loading, so use desktop width.
+        if ((target.viewportSize()?.width ?? 1280) < 768)
+          await target.setViewportSize({ width: 1280, height: 900 })
+        await openWebChat(target, capture, sessionId)
       }
       await capture.settled(300, 15_000, true)
       await wire.settled()
       expect(wire.problems, 'no internal metadata or raw tool calls in received payloads').toEqual([])
-      expect(capture.networkLog().split('\n').filter(line => line.includes(' FAILED ')), 'no failed requests, including cancellations').toEqual([])
+      // Each accepted line covers one failed line with the same text, not every later one.
+      const accepted = [...wire.acceptedCancellations]
+      const failed = capture.networkLog().split('\n').filter((line) => {
+        if (!line.includes(' FAILED '))
+          return false
+        const index = accepted.indexOf(line)
+        if (index < 0)
+          return true
+        accepted.splice(index, 1)
+        return false
+      })
+      expect(failed, 'no failed requests, including cancellations').toEqual([])
       await info.attach('thinking-wire.json', { body: JSON.stringify({ frames: wire.frames, bodies: wire.bodies }), contentType: 'application/json' })
     }
   }, { auto: true }],
@@ -174,14 +192,18 @@ export function gate(peer = 'current') {
   test.skip(PEER !== peer, `requires E2E_THINKING_PEER=${peer}`)
 }
 
-const signedIn = new WeakSet<Page>()
 export async function openThinkingChat(page: Page, capture: Capture, wire: ThinkingWire, agent: string = AGENT.full, credentials?: { email: string, password: string }): Promise<Scope> {
-  if (!signedIn.has(page)) {
+  if (!signedInPages.has(page)) {
     await loginAsAdmin(page, credentials)
+    // Sign-in lands on the Demo main app. Leaving it while it still loads cancels its
+    // requests, and WebKit reports them as failed. A quiet time alone can end before the
+    // app starts to load. Its shell has mounted, and started its requests, when a theme
+    // control shows its icon (the full control, or the cycle button of a collapsed menu).
+    await expect(page.frameLocator(pageIframeSelector('app.views:main')).locator('[aria-label="Color theme"] svg, button[aria-label^="Theme:"] svg').first()).toBeVisible()
     await capture.settled(300, 15_000, true)
     if (wire.sessions.size === 0)
       capture.reset() // Existing facade bootstrap boundary, never erase an observer's evidence.
-    signedIn.add(page)
+    signedInPages.add(page)
   }
   await capture.settled(300, 15_000, true)
   await page.goto('/session-forms-demo')

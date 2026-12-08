@@ -34,7 +34,8 @@ test('Host 1.0.74 ignores provider thinking; answers, tools, approval and model-
   await expect(scope.locator('.chat-approval-decided')).toHaveCount(1)
   await reloadThinking(page, capture, scope)
   await sendMessage(scope, `think demo #${newTag()}`)
-  await expect(scope.getByText('The fixture record is ready.', { exact: true })).toBeVisible()
+  // The answer can share a paragraph with the tag box, so match it as a substring.
+  await expect(scope.getByText('The fixture record is ready.')).toBeVisible()
   await idle(scope)
   const legacy = scope.locator('.w-thinking')
   await expect(legacy).toHaveCount(1)

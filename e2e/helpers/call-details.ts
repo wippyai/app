@@ -3,7 +3,7 @@ import type { Capture } from './capture'
 import type { Scope } from './tool-approval'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { test as base, expect } from './capture'
-import { getHostFrame, loginAsAdmin, pageIframeSelector } from './login'
+import { getHostFrame, loginAsAdmin, pageIframeSelector, signedInPages } from './login'
 import { AGENTS, action, approveWhenArmed, cards, decideWhenArmed, FIXTURES_ON, FIXTURES_SKIP_REASON, newTag, SEL, sendMessage, sessionCapabilities, sessionIdOf, settle } from './tool-approval'
 
 export { expect, AGENTS, action, approveWhenArmed, cards, newTag, SEL, sendMessage, sessionIdOf }
@@ -131,7 +131,6 @@ export async function settleBeforeReload(capture: Capture) {
   await capture.settled(300, 15_000, true)
 }
 
-const signedInPages = new WeakSet<Page>()
 export async function openDetailsChat(page: Page, capture: Capture, agent: string = AGENTS.plain): Promise<Scope> {
   const signedIn = signedInPages.has(page)
   if (!signedIn) {
@@ -223,7 +222,7 @@ const ICONS: Record<string, string> = {
   Failed: 'tabler:alert-triangle', Stopped: 'tabler:player-stop', 'Outcome unknown': 'tabler:help-circle',
   'Approved, done': 'tabler:shield-check', Denied: 'tabler:shield-x',
 }
-export async function assertRow(row: Locator, status: string, label: string, note?: string, notRunIcon = 'tabler:ban') {
+export async function assertRow(row: Locator, status: string, label: string, note?: string, notRunIcon = 'tabler:ban', detailsVisible = true) {
   await expect(row).toHaveAttribute('data-status', status)
   await expect(row).toHaveAttribute('data-display', 'compact')
   const icon = row.locator(D.icon)
@@ -268,7 +267,7 @@ export async function assertRow(row: Locator, status: string, label: string, not
   }, status)
   expect(edge.width).toBe('4px')
   expect(edge.color).toBe(edge.expected)
-  await expect(row.locator(D.toggle)).toHaveCount(status === 'checking' ? 0 : 1)
+  await expect(row.locator(D.toggle)).toHaveCount(status === 'checking' || !detailsVisible ? 0 : 1)
 }
 
 export async function expand(row: Locator, key?: 'Enter' | 'Space') {
@@ -358,7 +357,21 @@ export async function approvalState(page: Page, capture: Capture, state: Approva
 export class RecoveryFrames {
   private sockets = new Set<WebSocketRoute>()
   private wire?: DetailsWire
+  private gate?: Promise<void>
+  private open?: () => void
   constructor(private readonly deliveryDelay = 0) {}
+  /** Hold function frames, and the frames queued after them, until release(). Needs a delivery delay. */
+  hold() {
+    expect(this.deliveryDelay, 'hold() needs the queued delivery path').toBeGreaterThan(0)
+    this.gate = new Promise((resolve) => {
+      this.open = resolve
+    })
+  }
+  release() {
+    this.open?.()
+    this.gate = undefined
+    this.open = undefined
+  }
   async install(page: Page) {
     this.wire = pageWires.get(page)
     await page.routeWebSocket(/\/api\/v1\/ws\/join/, socket => {
@@ -370,7 +383,10 @@ export class RecoveryFrames {
         this.wire?.recordFrame(message.toString())
         if (!this.deliveryDelay) { socket.send(message); return }
         queue = queue.then(async () => {
-          if (/"type"\s*:\s*"function_/.test(message.toString())) await new Promise(resolve => setTimeout(resolve, this.deliveryDelay))
+          if (/"type"\s*:\s*"function_/.test(message.toString())) {
+            if (this.gate) await this.gate
+            await new Promise(resolve => setTimeout(resolve, this.deliveryDelay))
+          }
           socket.send(message)
         })
       })

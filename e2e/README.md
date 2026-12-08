@@ -595,9 +595,20 @@ pnpm test:e2e:headed
 
 ### Call details cells
 
-`pnpm test:e2e:call-details` selects the four version-cell files and the visual
-matrix in `call-details-visual.spec.ts`. Each file skips with a reason outside
-its `CALL_DETAILS_CELL`. The default is `current`. Set
+`pnpm test:e2e:call-details` selects every file whose name starts with
+`call-details`: the version-cell files, the approval reload and restart files,
+and the visual matrix in `call-details-visual.spec.ts`. Each file skips with a
+reason outside its `CALL_DETAILS_CELL`. It does not select
+`details-measure.spec.ts`. That file measures the tool rows and the thinking box,
+so it needs the thinking runtime of the `live` thinking cell (see "Thinking
+cells (P2-D7)" below) together with `CALL_DETAILS_CELL=current`:
+
+```powershell
+$env:CALL_DETAILS_CELL = 'current'
+$env:E2E_THINKING_CELL = 'live'
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+pnpm exec playwright test e2e/details-measure.spec.ts --project=chromium --workers=1
+``` The default is `current`. Set
 `TOOL_APPROVAL_DEV_FIXTURES=true` in both the runtime and Playwright processes.
 Tests sign in through the Demo facade and reuse the approval and capture
 helpers. They never navigate directly to the Host dev server.
@@ -697,6 +708,8 @@ command runs the live tests; run them after restarting the selected cell.
 | `lookup one` | Done; use Call Details Summary Fixture for summary-only arguments and result |
 | `fail one` | Failed |
 | `slow one`; optionally Stop | Running timer, pending result, final duration or stopped |
+| `restart slow` | Running for ten minutes so the coordinator can interrupt it for restart recovery |
+| `approval limit` | Eleven marked calls exceed the default ten-request cap; every approval is `limited` |
 | `big result` | Cut preview, View all, full value and dialog |
 | `masked email` | Input `email` marked `writeOnly`, masked as `[hidden: sensitive]` |
 | `masked approval`; Approve | Masked pending and decided approval previews, also on Host 1.0.72 |
@@ -719,10 +732,61 @@ identical rounds, so distinct arguments in one round need no override. The size
 test delays delivery of real tool frames by 30 ms to make arrival measurable;
 it does not fabricate those frames.
 
+#### Call-details restart cycle
+
+`call-details-approval-reload.spec.ts` covers cancelled and superseded approvals
+with the switch off, and limited and unavailable approvals in both `current`
+and `switch-off`. The unavailable case suppresses only outgoing approval UI
+declarations on the real facade socket. The Session stores the outcome. The
+limited case uses `approval limit` on the standard fixture agent.
+
+Run one browser and one cell per restart cycle. Build and launch the selected
+cell with the tool-approval fixture profile after the Lua fixture changes.
+Keep its environment, overrides, executable, source and database unchanged
+through the cycle. Use a new absolute handoff filename for each cycle. Its
+parent directory must exist. The seed uses exclusive creation to protect an
+earlier handoff.
+
+From the Demo checkout, use the cell's normal `WIPPY_URL` and credentials:
+
+```powershell
+$DCELL = 'current' # repeat the cycle with switch-off and its matching instance
+$env:CALL_DETAILS_CELL = $DCELL
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:CALL_DETAILS_RESTART_STATE_FILE = Join-Path (Get-Location) ".local/tmp/in-progress-2026-12-07-details-$DCELL-chromium.json"
+$env:CALL_DETAILS_RESTART_PHASE = 'seed'
+pnpm exec playwright test e2e/call-details-restart-seed.spec.ts --project=chromium --workers=1
+```
+
+The seed first creates the empty handoff file, so a wrong path or an existing
+file fails before any call starts. Use a new file name for each cycle. It then
+stores both session IDs and call message IDs, the cell, the Demo URL
+(Playwright `baseURL`), the browser project and the timestamp. It leaves one approval pending and one slow
+call running. After the seed process exits, the coordinator must stop the
+instance before `restart slow` finishes its ten-minute wait. Stop it after a
+failed or repeated seed too: each seed leaves a `restart-` call that holds one
+of the four tool workers for ten minutes, and four of them block every
+`slow one` test. Restart the same instance on the same database. Do not select
+Stop in the chat or send another message. Then run:
+
+```powershell
+$env:CALL_DETAILS_RESTART_PHASE = 'verify'
+pnpm exec playwright test e2e/call-details-restart-verify.spec.ts --project=chromium --workers=1
+Remove-Item Env:CALL_DETAILS_RESTART_PHASE, Env:CALL_DETAILS_RESTART_STATE_FILE
+```
+
+The verify file checks `interrupted` before and after reload in both cells.
+In `current`, it also reloads the slow call's session and checks the stored
+`unknown` outcome, neutral edge, help-circle icon, Outcome unknown note and
+caret. No recovery outcome is injected. The unknown test skips in `switch-off`
+because that cell has no caret. Automatic retries are disabled for the pair.
+The default suite discovers both files but skips them unless the phase is set.
+
 `Checking…` is a pending call after an idle-turn signal, before REST settles it.
-`Outcome unknown` requires a recovery outcome, not a disconnection. Both use
-labelled injected frames through `page.routeWebSocket` on the real facade
-socket. Missing-result availability also uses an injected descriptor because
+`Outcome unknown` requires a recovery outcome, not a disconnection. The
+single-page recovery tests use labelled injected frames through
+`page.routeWebSocket` on the real facade socket. The restart pair above checks
+the stored outcome without injection. Missing-result availability uses an injected descriptor because
 the current Session marks every successful return captured. Loading and failed
 loading use a delayed history response and an injected envelope naming another
 session. Visibility-revision invalidation uses an injected update while

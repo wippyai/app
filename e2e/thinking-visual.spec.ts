@@ -34,7 +34,10 @@ for (const theme of ['light', 'dark'] as const) {
         const box = boxFor(scope, row)
         if (CELL !== 'off' && item.phrase !== 'no thinking')
           await expect(box).toHaveAttribute('data-state', row.details!.thinking!.level === 'none' ? 'hidden' : 'done')
-        await take(`${item.state}-collapsed`, scope.locator(`.chat-message[data-message-id="${row.message_id}"]`))
+        // A live answer without thinking keeps its stream ID (response_id) until a history read
+        // replaces it with the stored message_id. A thinking read does that at once.
+        const ids = [row.message_id, row.response_id].filter(Boolean).map(id => `[data-message-id="${id}"]`).join(', ')
+        await take(`${item.state}-collapsed`, scope.locator(`.chat-message:is(${ids})`))
         await assertStoredBox(scope, row)
         if (row.details!.thinking!.text && CELL !== 'off') {
           await expandThinking(box)
