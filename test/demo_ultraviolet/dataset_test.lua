@@ -291,7 +291,7 @@ local function main()
         for _, choice in ipairs(choices) do assert(choice[1] ~= "", "duplicate component reset option") end
         local notes = views.supporting().text
         for _, phrase in ipairs({ "### Methodology and source", "Equal 90-day totals",
-            "The Model filter changes calls, cost, cache share and total tokens. Other readings stay All models.", "Disjoint token kinds", "not provider prices", "demo-ultraviolet-v1" }) do
+            "Model filters calls, cost, tokens and cache share; others stay All models.", "Disjoint token kinds", "not provider prices", "demo-ultraviolet-v1" }) do
             assert(notes:find(phrase, 1, true), "missing note: " .. phrase)
         end
         assert(views.report_context().text:find("25 Nov 2026 UTC", 1, true))

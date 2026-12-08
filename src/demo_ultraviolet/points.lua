@@ -217,7 +217,7 @@ end
 
 function M.scope_notes()
     return record("### Methodology and source\n\nEqual 90-day totals; rounded growth. Disjoint token kinds; scenario costs, not provider prices."
-        .. "\n\nThe Model filter changes calls, cost, cache share and total tokens. Other readings stay All models. Source: demo-ultraviolet-v1.")
+        .. "\n\nModel filters calls, cost, tokens and cache share; others stay All models. Source: demo-ultraviolet-v1.")
 end
 
 function M.report_context()
