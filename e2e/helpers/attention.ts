@@ -3,9 +3,10 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import process from 'node:process'
 import { expect } from '@playwright/test'
-import { loginAsAdmin } from './login'
+import { getHostFrame, getHostRealm, loginAsAdmin } from './login'
 import { attentionSnapshotsFromAttachments } from './attention-v2'
 import { sessionMessages } from './session-messages'
+import { captureFor, type Capture } from './capture'
 
 export { sessionMessages }
 
@@ -135,6 +136,13 @@ export interface CapturedSessionMessage {
   type: 'session_message'
 }
 
+export interface CapturedApprovalSurfaceCommand {
+  type: 'session_command'
+  session_id: string
+  request_id: string
+  data: { command: 'tool_approval_surface', enabled: boolean }
+}
+
 export interface ContextAttachmentReference {
   version: 1
   id: string
@@ -254,6 +262,8 @@ export interface CapturedUiActionResult {
 
 export interface PersistedMessage {
   data: string
+  /** When the Session stored the row (RFC 3339, Session clock). */
+  date?: string
   message_id: string
   metadata?: {
     context_attachments?: ContextAttachment[]
@@ -764,6 +774,11 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
     const rendered = message.text()
     if (!rendered.includes('Unable to collect or send message context'))
       return
+    const providerFailure = rendered.match(/\[(attention-(?:observer-unavailable|pointer-observation-missing|pointer-candidate-missing|focus-candidate-missing|intent-candidate-missing)|context-provider-[a-z0-9-]+)\]/)
+    if (providerFailure) {
+      failures.push(providerFailure[1])
+      return
+    }
     const sizeMatch = rendered.match(/context-transport-invalid-attachments-integrity-attachment-bytes-exceeded-(\d+)-limit-(\d+)/)
     if (sizeMatch && Number(sizeMatch[1]) <= 1_048_576 && Number(sizeMatch[2]) <= 1_048_576) {
       failures.push(sizeMatch[0])
@@ -872,6 +887,7 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
       __wippyAttentionE2ESockets?: WebSocket[]
       __wippyAttentionE2EProtocol?: unknown[]
       __wippyAttentionE2EWire?: unknown[]
+      __wippyAttentionE2EApprovalSurfaces?: CapturedApprovalSurfaceCommand[]
       __wippyAttentionE2EPayloadMetrics?: AttentionPayloadMetrics[]
       __wippyAttentionE2EIncoming?: CapturedIncomingPacket[]
       __wippyAttentionE2ESanitizeIncoming?: (envelope: unknown, socketId: string, at: number) => CapturedIncomingPacket | undefined
@@ -885,6 +901,7 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
     wire.__wippyAttentionE2ESockets = []
     wire.__wippyAttentionE2EProtocol = []
     wire.__wippyAttentionE2EWire = []
+    wire.__wippyAttentionE2EApprovalSurfaces = []
     wire.__wippyAttentionE2EPayloadMetrics = []
     const observedSockets = new WeakSet<WebSocket>()
     const socketEvent = (socket: WebSocket, event: string, detail: Partial<AttentionSocketEvent> = {}) => {
@@ -1187,6 +1204,8 @@ export async function installAttentionWireTap(page: Page): Promise<void> {
           })
           if (parsed?.type === 'session_message' || parsed?.type === 'session_ui_action_result')
             wire.__wippyAttentionE2EWire!.push(structuredClone(parsed))
+          if (parsed?.type === 'session_command' && parsed.data?.command === 'tool_approval_surface')
+            wire.__wippyAttentionE2EApprovalSurfaces!.push(structuredClone(parsed))
           if (parsed?.type === 'session_message') {
             const bytes = (value: unknown) => value === undefined ? 0 : new TextEncoder().encode(JSON.stringify(value)).byteLength
             const attachments = Array.isArray(parsed.data?.context_attachments) ? parsed.data.context_attachments : []
@@ -1372,13 +1391,14 @@ export const STOP_CONTROL_SELECTOR = 'button[aria-label="Stop generating"], butt
 export async function composerDiagnostics(page: Page): Promise<ComposerDiagnostic[]> {
   const diagnostics: ComposerDiagnostic[] = []
   for (const frame of page.frames()) {
-    const composers = frame.locator('textarea[placeholder="Type a message"]')
-    const count = await composers.count()
-    for (let index = 0; index < count; index++) {
-      const composer = composers.nth(index)
-      const visible = await composer.isVisible().catch(() => false)
-      const detail = await composer.evaluate((element, stopSelector) => {
-        const root = element.closest('.chat-input')
+    // One snapshot of element handles. A pending approval changes the
+    // placeholder, and a locator read after that waits for a match that never
+    // returns. Handles never wait.
+    const handles = await frame.locator('textarea[placeholder="Type a message"]').elementHandles().catch(() => [])
+    for (const handle of handles) {
+      const visible = await handle.isVisible().catch(() => false)
+      const detail = await handle.evaluate((element, stopSelector) => {
+        const root = (element as HTMLTextAreaElement).closest('.chat-input')
         return {
           connected: element.isConnected,
           editable: !(element as HTMLTextAreaElement).disabled && !(element as HTMLTextAreaElement).readOnly,
@@ -1388,11 +1408,12 @@ export async function composerDiagnostics(page: Page): Promise<ComposerDiagnosti
         }
       }, STOP_CONTROL_SELECTOR).catch(() => undefined)
       const owner = activeSessionComposers.get(page)
-      const handle = await composer.elementHandle()
-      const isOwner = owner && handle
-        ? await owner.composer.evaluate((element, candidate) => element === candidate, handle).catch(() => false)
+      // The saved locator also matches by placeholder: read its current
+      // matches without waiting for that placeholder to return.
+      const isOwner = owner
+        ? await owner.composer.evaluateAll((elements, candidate) => elements.includes(candidate as HTMLElement), handle).catch(() => false)
         : false
-      await handle?.dispose()
+      await handle.dispose()
       diagnostics.push({ connected: false, editable: false, frame: 'unidentified', sendVisible: false, stopVisible: false, ...detail, visible, sessionId: isOwner ? owner?.sessionId : undefined })
     }
   }
@@ -1699,17 +1720,31 @@ export async function denyAttentionCaptureProvider(page: Page): Promise<() => Pr
   throw new Error('Host Attention capture provider was not available')
 }
 
-export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell): Promise<AttentionFixture> {
-  await loginAsAdmin(page)
-  await page.goto('/home/attention-tracer')
+const signedInCaptures = new WeakSet<Capture>()
+export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell, navigate?: () => Promise<void>, signIn = true): Promise<AttentionFixture> {
+  if (signIn) {
+    await loginAsAdmin(page)
+    const capture = captureFor(page)
+    if (capture && !signedInCaptures.has(capture)) {
+      await page.waitForLoadState('networkidle')
+      await capture.idle()
+      capture.reset()
+      signedInCaptures.add(capture)
+    }
+  }
+  if (navigate)
+    await navigate()
+  else
+    await page.goto('/home/attention-tracer')
 
+  const host = await getHostFrame(page)
   if (cell.layout === 'managed') {
-    await expect(page.locator('.managed-layout-shell')).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator('.wippy-host-app')).toHaveCount(0)
+    await expect(host.locator('.managed-layout-shell')).toBeVisible({ timeout: 30_000 })
+    await expect(host.locator('.wippy-host-app:not(.managed-layout-shell)')).toHaveCount(0)
   }
   else {
-    await expect(page.locator('.wippy-host-app')).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator('.managed-layout-shell')).toHaveCount(0)
+    await expect(host.locator('.wippy-host-app')).toBeVisible({ timeout: 30_000 })
+    await expect(host.locator('.managed-layout-shell')).toHaveCount(0)
   }
 
   return {
@@ -1723,9 +1758,12 @@ export async function bootAttentionTracer(page: Page, cell: AttentionRuntimeCell
 }
 
 async function proxyFrame(page: Page): Promise<Frame> {
+  const host = await getHostRealm(page)
   const deadline = Date.now() + 20_000
   while (Date.now() < deadline) {
     for (const frame of page.frames()) {
+      if (frame === host)
+        continue
       try {
         if (await frame.evaluate(() => typeof (window as any).getWippyApi === 'function'))
           return frame
@@ -1838,8 +1876,7 @@ export async function sessionAttentionContext(page: Page, sessionId: string): Pr
 /** Waits for the deterministic agent's `ATTENTION_E2E_READ` answer to one user message. */
 export async function waitForReadReport(page: Page, sessionId: string, sourceMessageId: string, timeout = 30_000): Promise<AttentionReadReport> {
   const marker = 'ATTENTION_E2E_READ '
-  const answer = await waitForPersistedMessage(page, sessionId, message => message.type === 'assistant'
-    && message.metadata?.source_id === sourceMessageId && message.data.startsWith(marker), timeout)
+  const answer = await waitForAssistantReply(page, sessionId, sourceMessageId, message => message.data.startsWith(marker), timeout)
   return JSON.parse(answer.data.slice(marker.length)) as AttentionReadReport
 }
 
@@ -1969,6 +2006,14 @@ export async function capturedPayloadMetrics(page: Page): Promise<AttentionPaylo
   return results.flat()
 }
 
+export async function capturedApprovalSurfaceCommands(page: Page, sessionId: string): Promise<CapturedApprovalSurfaceCommand[]> {
+  const perFrame = await Promise.all(page.frames().map(frame => frame.evaluate((sessionId) => {
+    const wire = window as typeof window & { __wippyAttentionE2EApprovalSurfaces?: CapturedApprovalSurfaceCommand[] }
+    return (wire.__wippyAttentionE2EApprovalSurfaces ?? []).filter(packet => packet.session_id === sessionId)
+  }, sessionId)))
+  return perFrame.flat()
+}
+
 export async function capturedWireMessages(page: Page): Promise<Array<CapturedSessionMessage | CapturedUiActionResult>> {
   const perFrame = await Promise.all(page.frames().map(async (frame) => {
     try {
@@ -2013,8 +2058,22 @@ export async function capturedIncomingPackets(page: Page): Promise<CapturedIncom
   return perFrame.flat().sort((left, right) => left.received_at - right.received_at).slice(-4096)
 }
 
-export async function waitForAssistantReply(page: Page, sessionId: string, messageId: string): Promise<PersistedMessage> {
-  return waitForPersistedMessage(page, sessionId, message => message.type === 'assistant' && message.metadata?.source_id === messageId)
+/** Session 0.8 projects assistant metadata; turn boundaries also work on 0.7.4. */
+export function sessionTurnMessages(history: PersistedMessage[], userMessageId: string, type = 'assistant'): PersistedMessage[] {
+  const start = history.findIndex(message => message.type === 'user' && message.message_id === userMessageId)
+  if (start < 0)
+    return []
+  const next = history.findIndex((message, index) => index > start && message.type === 'user')
+  return history.slice(start + 1, next < 0 ? undefined : next).filter(message => message.type === type)
+}
+
+export async function waitForAssistantReply(page: Page, sessionId: string, messageId: string, predicate: (message: PersistedMessage) => boolean = () => true, timeout = 30_000): Promise<PersistedMessage> {
+  let found: PersistedMessage | undefined
+  await expect.poll(async () => {
+    found = sessionTurnMessages(await sessionMessages(page, sessionId), messageId).find(predicate)
+    return Boolean(found)
+  }, { timeout, message: `persisted assistant reply for user ${messageId} in ${sessionId}` }).toBe(true)
+  return found!
 }
 
 export async function sendChatMessage(

@@ -18,9 +18,9 @@
             window.wippyThemePersist.apply(window.wippyThemePersist.read() || 'dark');
         }
     </script>
-    <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.73/@wippy-fe/assets/theme-config.css">
-    <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.73/@wippy-fe/assets/preflight.css">
-    <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.73/@wippy-fe/assets/tailwind.css">
+    <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.74/@wippy-fe/assets/theme-config.css">
+    <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.74/@wippy-fe/assets/preflight.css">
+    <link rel="stylesheet" href="https://web-host.wippy.ai/webcomponents-1.0.74/@wippy-fe/assets/tailwind.css">
     <link rel="stylesheet" href="/api/public/facade/variables.css">
     <link rel="stylesheet" href="/app/theme/ultraviolet.css">
     <style>

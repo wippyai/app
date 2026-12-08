@@ -1,4 +1,4 @@
-import type { ConsoleMessage, FrameLocator, Page, Response } from '@playwright/test'
+import type { ConsoleMessage, Frame, FrameLocator, Page, Response } from '@playwright/test'
 
 /**
  * CSS selector for an outer wippy host iframe, for a build that wraps the
@@ -38,6 +38,14 @@ export const THEMED_DEMO_IFRAME_SELECTOR = pageIframeSelector('app.views:iframe-
 export async function getHostFrame(page: Page): Promise<Page | FrameLocator> {
   const outer = page.locator(HOST_IFRAME_SELECTOR)
   return (await outer.count()) > 0 ? page.frameLocator(HOST_IFRAME_SELECTOR) : page
+}
+
+/** Host realm by embed element, even after browser history changes its URL. */
+export async function getHostRealm(page: Page): Promise<Frame> {
+  const outer = page.locator(HOST_IFRAME_SELECTOR)
+  if (await outer.count())
+    return (await (await outer.elementHandle())!.contentFrame())!
+  return page.mainFrame()
 }
 
 /**
@@ -149,8 +157,27 @@ export async function loginAsAdmin(page: Page) {
   })
 
   await page.goto('/')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
+  // The sign-in page attaches its submit handler in an inline script at the end
+  // of the page. Firefox can show the form before that script runs, and a click
+  // then submits the form natively. Wait for the sign-in page to finish loading.
+  await page.getByLabel('Email').waitFor()
+  await page.waitForLoadState('load')
+  const emailField = page.getByLabel('Email')
+  const passwordField = page.getByLabel('Password')
+  await emailField.fill(email)
+  await passwordField.fill(password)
+  // WebKit can apply the email field's `autofocus` late, after the password field got focus.
+  // The password text then lands in front of the email. Autofocus applies once, so a second
+  // fill is safe. The check runs in the page and prints no value.
+  const filled = () => page.evaluate(([expectedEmail, expectedPassword]) =>
+    (document.getElementById('email') as HTMLInputElement | null)?.value === expectedEmail
+    && (document.getElementById('password') as HTMLInputElement | null)?.value === expectedPassword, [email, password])
+  if (!await filled()) {
+    await emailField.fill(email)
+    await passwordField.fill(password)
+    if (!await filled())
+      throw new Error('The sign-in fields did not keep their values after a second fill')
+  }
   await page.getByRole('button', { name: /sign in/i }).click()
   try {
     await page.locator('.managed-layout-shell, .wippy-host-app').first().waitFor({
