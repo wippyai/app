@@ -22,6 +22,8 @@ export const D = {
   dialogButton: '.chat-tool-panel__dialog-button',
   hidden: '.chat-tool-panel__hidden-note',
   value: '.chat-tool-panel__value',
+  valueKey: '.chat-tool-panel__value-key',
+  valueText: '.chat-tool-panel__value-text',
   viewAll: '.chat-tool-panel__view-all',
   duration: '.chat-tool-panel__duration',
 } as const

@@ -191,10 +191,12 @@ export async function assertThinkingUi(scope: Scope, rows: ThinkingRow[], texts:
   await expect(scope.locator(T.box)).toHaveCount(steps.length)
   for (const row of steps) {
     const box = boxFor(scope, row)
-    // A live descriptor describes the session ceiling. Opening the box asks
-    // REST for this reader's access before asserting its restricted state.
+    // A live descriptor describes the session ceiling. A box that still has its
+    // header opens to ask REST for this reader's access. A hidden box has no
+    // header, because the Host has already read this reader's access.
     const header = box.locator(T.header)
-    if (await header.isEnabled() && await header.getAttribute('aria-expanded') !== 'true')
+    await expect(box.locator(`${T.header}, ${T.note}`).first()).toBeVisible()
+    if (await header.count() && await header.isEnabled() && await header.getAttribute('aria-expanded') !== 'true')
       await header.click()
     await expect(box).toHaveAttribute('data-state', allowed ? 'done' : 'hidden')
     await expect(box).toHaveAttribute('data-availability', allowed ? 'available' : 'restricted')
@@ -219,8 +221,11 @@ export async function assertToolsUi(scope: Scope, rows: ThinkingRow[], tag: stri
     await expand(row)
     const values = row.locator(D.value)
     await expect(values).toHaveCount(2)
-    const rendered = await values.allTextContents()
-    expect(rendered.map(value => JSON.parse(value))).toEqual([JSON.parse(stored.data!), stored.metadata.result])
+    // Flat argument objects render as a key and value list. The result renders as JSON text.
+    const args = JSON.parse(stored.data!) as Record<string, unknown>
+    await expect(values.nth(0).locator(D.valueKey)).toHaveText(Object.keys(args))
+    await expect(values.nth(0).locator(D.valueText)).toHaveText(Object.values(args).map(value => typeof value === 'string' ? value : JSON.stringify(value)))
+    expect(JSON.parse(await values.nth(1).textContent() ?? '')).toEqual(stored.metadata.result)
   }
 }
 
@@ -245,8 +250,13 @@ async function auditRecords(sessionId: string): Promise<AuditRecord[]> {
     const match = /\bINFO\b.+\bsession\.details\.audit\thistory read\t(\{.*\})\s*$/.exec(line)
     if (!match)
       return []
-    const fields = JSON.parse(match[1]) as Record<string, unknown>
-    return fields.session_id === sessionId ? [{ line, fields }] : []
+    // The runtime logger adds the process ID and the code location to every line.
+    const { pid, location, ...fields } = JSON.parse(match[1]) as Record<string, unknown>
+    if (fields.session_id !== sessionId)
+      return []
+    expect(typeof pid).toBe('string')
+    expect(location).toMatch(/^wippy\.session\.api:session_messages:/)
+    return [{ line, fields }]
   })
 }
 
