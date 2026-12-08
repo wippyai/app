@@ -1214,23 +1214,25 @@ the deterministic thinking fixtures, and these runtime settings:
 -o wippy.session:details_viewer_check:default=true
 ```
 
-In `src/app/security/_index.yaml`, add this policy to deny thinking reads for
-the `app.security:user` group. Keep the admin's `admin.all_access` policy.
+The `user.hide_thinking` policy is already included in
+`src/app/security/_index.yaml`. It denies thinking reads for the
+`app.security:user` group only while `details_viewer_check` is on.
+The admin's `admin.all_access` policy is unchanged.
 
 ```yaml
-  - name: user.hide_thinking
-    kind: security.policy
-    groups:
-      - app.security:user
-    policy:
-      resources: '*'
-      actions:
-        - session.details.read
-      conditions:
-        - field: meta.part
-          operator: eq
-          value: thinking
-      effect: deny
+- name: user.hide_thinking
+  kind: security.policy
+  groups:
+    - app.security:user
+  policy:
+    resources: '*'
+    actions:
+      - session.details.read
+    conditions:
+      - field: meta.part
+        operator: eq
+        value: thinking
+    effect: deny
 ```
 
 Seed a separate user in `app.security:user` with access to the thinking

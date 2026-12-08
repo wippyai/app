@@ -290,14 +290,28 @@ test('answer copy, conversation copy, edited draft and next send exclude thinkin
     expect(await scope.locator(T.box).evaluateAll(boxes => boxes.every(box => box.getAttribute('data-wippy-attention') === 'exclude'))).toBe(true)
   }
   const chat = await openWebChat(page, capture, sessionId)
-  const conversation = await chat.evaluate(async (element) => {
-    // Stub clipboard in this realm; capture still uses the real public API.
-    Object.defineProperty(navigator.clipboard, 'write', { configurable: true, value: async () => {} })
-    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async () => {} })
-    return (element as unknown as { copyConversation: () => Promise<unknown> }).copyConversation()
+  const { conversation, clipboard } = await chat.evaluate(async (element) => {
+    // Record clipboard writes in the chat element's realm through the public API.
+    const clipboard: Array<{ type: string, text: string }> = []
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text: string) => {
+      clipboard.push({ type: 'text/plain', text })
+    } })
+    Object.defineProperty(navigator.clipboard, 'write', { configurable: true, value: async (items: ClipboardItem[]) => {
+      for (const item of items) {
+        for (const type of item.types)
+          clipboard.push({ type, text: await (await item.getType(type)).text() })
+      }
+    } })
+    const conversation = await (element as unknown as { copyConversation: () => Promise<unknown> }).copyConversation()
+    return { conversation, clipboard }
   })
   expect(JSON.stringify(conversation)).toContain(row.data!)
   expect(JSON.stringify(conversation)).not.toContain('P2 text')
+  expect(clipboard.map(write => write.type).sort()).toEqual(['text/html', 'text/plain'])
+  for (const { text } of clipboard) {
+    expect(text).toContain(row.data!)
+    expect(text).not.toContain('P2 text')
+  }
 })
 
 test('100 KiB thinking with 50 tool rows preserves focused reader, scroll and responsiveness', async ({ page, capture, thinkingWire: wire }, info) => {

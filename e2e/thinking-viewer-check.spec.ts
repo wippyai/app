@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import process from 'node:process'
 import { AGENT, CELL, expect, runPhrase, sessionRead, test } from './helpers/thinking'
-import { assertHistoryAudit, assertLiveDetails, assertThinkingRest, assertThinkingUi, assertToolsRest, assertToolsUi, assertViewerCapabilities, finishViewer, openViewerChat, stepTexts, viewerScreenshot, withReaderPage } from './helpers/viewer-check'
+import { assertHistoryAudit, assertLiveDetails, assertThinkingRest, assertThinkingUi, assertToolsRest, assertToolsUi, assertViewerCapabilities, finishViewer, historyAuditBaseline, openViewerChat, stepTexts, viewerScreenshot, withReaderPage } from './helpers/viewer-check'
 
 test.beforeEach(() => {
   expect(CELL, 'viewer check runs in the live cell').toBe('live')
@@ -86,6 +86,8 @@ test('history audit identifies both owners and contains only the required fields
   assertThinkingRest(adminTurn.rows, stepTexts(adminTurn.tag), true)
   assertToolsRest(adminTurn.rows, adminTurn.tag)
   const adminId = await ownerId(page)
+  await finishViewer(capture, wire)
+  const adminBaseline = await historyAuditBaseline(adminTurn.sessionId)
   const adminHistory = await sessionRead(page, 'messages')
   expect(adminHistory.messages).toEqual(adminTurn.rows)
   await withReaderPage(browser, new URL(page.url()).origin, wire, info, async (user, userCapture) => {
@@ -96,13 +98,15 @@ test('history audit identifies both owners and contains only the required fields
     assertToolsRest(userTurn.rows, userTurn.tag)
     const userId = await ownerId(user)
     expect(userId).not.toBe(adminId)
+    await finishViewer(userCapture, wire)
+    const userBaseline = await historyAuditBaseline(userTurn.sessionId)
     const userHistory = await sessionRead(user, 'messages')
     expect(userHistory.messages).toEqual(userTurn.rows)
     await finishViewer(capture, wire)
     await finishViewer(userCapture, wire)
     const forbidden = [adminTurn.tag, userTurn.tag, ...stepTexts(adminTurn.tag), ...stepTexts(userTurn.tag)]
-    await assertHistoryAudit(adminTurn.sessionId, adminId, adminHistory.details_revision, adminHistory.messages.length, forbidden)
-    await assertHistoryAudit(userTurn.sessionId, userId, userHistory.details_revision, userHistory.messages.length, forbidden)
+    await assertHistoryAudit(adminTurn.sessionId, adminId, adminHistory.details_revision, adminHistory.messages.length, forbidden, adminBaseline)
+    await assertHistoryAudit(userTurn.sessionId, userId, userHistory.details_revision, userHistory.messages.length, forbidden, userBaseline)
   })
   await finishViewer(capture, wire)
 })

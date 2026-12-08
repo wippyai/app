@@ -1,7 +1,7 @@
 import type { Browser, Page, TestInfo } from '@playwright/test'
 import type { DetailRow } from './call-details'
-import type { Scope } from './tool-approval'
 import type { ThinkingRow, ThinkingWire } from './thinking'
+import type { Scope } from './tool-approval'
 import { mkdir, readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import process from 'node:process'
@@ -242,7 +242,7 @@ async function auditRecords(sessionId: string): Promise<AuditRecord[]> {
     throw new Error('WIPPY_LOG_FILE must be the absolute path of the running cell log')
   return (await readFile(file, 'utf8')).split(/\r?\n/).flatMap((line) => {
     // Wippy's console logger uses tab-separated headers and a final JSON map.
-    const match = /\bINFO\b.*\bsession\.details\.audit\thistory read\t(\{.*\})\s*$/.exec(line)
+    const match = /\bINFO\b.+\bsession\.details\.audit\thistory read\t(\{.*\})\s*$/.exec(line)
     if (!match)
       return []
     const fields = JSON.parse(match[1]) as Record<string, unknown>
@@ -250,12 +250,21 @@ async function auditRecords(sessionId: string): Promise<AuditRecord[]> {
   })
 }
 
-export async function assertHistoryAudit(sessionId: string, readerId: string, revision: number, rows: number, forbidden: string[]) {
+export async function historyAuditBaseline(sessionId: string) {
+  // Live chat refreshes also read history. Take a baseline after they settle so
+  // earlier audits cannot satisfy or inflate the controlled read's record count.
+  return (await auditRecords(sessionId)).length
+}
+
+export async function assertHistoryAudit(sessionId: string, readerId: string, revision: number, rows: number, forbidden: string[], baseline: number) {
   let records: AuditRecord[] = []
+  let matching: AuditRecord[] = []
   await expect.poll(async () => {
     records = await auditRecords(sessionId)
-    return records.some(record => record.fields.reader_id === readerId && record.fields.details_revision === revision && record.fields.rows === rows)
-  }, { timeout: 10_000, message: 'the owner history audit reached the running cell log' }).toBe(true)
+    matching = records.slice(baseline).filter(record => record.fields.reader_id === readerId && record.fields.details_revision === revision)
+    return matching.length
+  }, { timeout: 10_000, message: 'exactly one new owner history audit reached the running cell log' }).toBe(1)
+  expect(matching[0].fields.rows).toBe(rows)
   for (const { line, fields } of records) {
     expect(Object.keys(fields).sort()).toEqual(['at', 'details_revision', 'reader_id', 'rows', 'session_id'])
     expect(fields.reader_id).toBe(readerId)
