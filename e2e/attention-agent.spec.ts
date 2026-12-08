@@ -40,6 +40,7 @@ import {
   sendStagedSessionMessage,
   sessionAttentionContext,
   sessionMessages,
+  sessionTurnMessages,
   sha256Attachment,
   stageContextAttachmentsForTest,
   startDeterministicAttentionChat,
@@ -256,8 +257,7 @@ async function expectCompletedWithoutAttentionDebugChat(
   page: Page,
   command: Awaited<ReturnType<typeof sendChatMessage>>,
 ): Promise<void> {
-  await waitForPersistedMessage(page, command.session_id, message => message.type === 'assistant'
-    && message.metadata?.source_id === command.persistedMessageId)
+  await waitForAssistantReply(page, command.session_id, command.persistedMessageId)
   expect((await capturedIncomingPackets(page)).filter(packet => packet.request_id === command.request_id
     && packet.type === 'received')).toHaveLength(1)
   expect((await capturedIncomingPackets(page)).filter(packet => packet.request_id === command.request_id
@@ -617,13 +617,12 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     expect(projectedRight.width).toBeCloseTo(Math.max(1, rightCandidate.action_ref!.rect.width), 3)
 
     expect(command.receipt.type).toBe('received')
-    const pendingFunction = await waitForPersistedMessage(page, command.session_id, message => message.type === 'private_function'
-      && message.metadata?.call_id === 'attention-e2e-confirm-1' && message.metadata.status === 'pending')
-    expect(pendingFunction.message_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
-    expect(pendingFunction.message_id).not.toBe(pendingFunction.metadata!.call_id)
-    expect((await capturedIncomingPackets(page)).filter(packet => packet.call_id === pendingFunction.metadata!.call_id
+    const request = await waitForUiActionRequest(page, command.session_id, 'confirm')
+    // FR-007 forbids "a live update, a history row" for a private tool.
+    expect(await turnFunctionCalls(page, command.session_id, command.persistedMessageId)).toEqual([])
+    expect((await capturedIncomingPackets(page)).filter(packet => packet.session_id === command.session_id
       && ['function_call', 'function_success', 'function_error'].includes(packet.type))).toHaveLength(0)
-    expect((await Promise.all(page.frames().map(frame => frame.locator(`[data-message-part="tool"][data-message-id="${pendingFunction.message_id}"]`).count())))
+    expect((await Promise.all(page.frames().map(frame => frame.locator('[data-message-part="tool"]').count())))
       .reduce((total, count) => total + count, 0)).toBe(0)
 
     await right.click()
@@ -631,18 +630,17 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     await (await findVisibleRole(page, 'button', 'Yes, that’s it')).click()
 
     const result = await waitForUiActionResult(page, command.session_id, 'confirmed')
+    expect(result.data.in_reply_to_action_id).toBe(request.data.action_id)
     expect(result.data.selected_target?.target_id).toBe(rightCandidate.target_id)
     expect(await terminalResultsForAction(page, result.data.in_reply_to_action_id)).toHaveLength(1)
     await waitForAssistantReply(page, command.session_id, command.persistedMessageId)
-    expect((await Promise.all(page.frames().map(frame => frame.locator(`[data-message-part="tool"][data-message-id="${pendingFunction.message_id}"]`).count())))
+    expect((await Promise.all(page.frames().map(frame => frame.locator('[data-message-part="tool"]').count())))
       .reduce((total, count) => total + count, 0)).toBe(0)
-    const lifecycle = (await capturedIncomingPackets(page)).filter(packet => packet.call_id === pendingFunction.metadata!.call_id)
+    const lifecycle = (await capturedIncomingPackets(page)).filter(packet => packet.session_id === command.session_id)
     expect(lifecycle.filter(packet => ['function_call', 'function_success', 'function_error'].includes(packet.type))).toHaveLength(0)
     const history = await sessionMessages(page, command.session_id)
-    const functions = history.filter(message => message.type === 'private_function' && message.metadata?.call_id === pendingFunction.metadata!.call_id)
-    expect(functions).toHaveLength(1)
-    expect(functions[0].message_id).toBe(pendingFunction.message_id)
-    expect(functions[0].metadata?.status).toBe('success')
+    // FR-007 forbids "a live update, a history row" for a private tool.
+    expect(await turnFunctionCalls(page, command.session_id, command.persistedMessageId)).toEqual([])
     expect(history.filter(message => message.type === 'assistant'
       && message.data.includes('ATTENTION_E2E_ACTION_RESULT'))).toHaveLength(0)
     await expectNoAttentionDebugChat(page, command.session_id)
@@ -913,15 +911,10 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     await bootAttentionTracer(page, cell)
     const composer = await startDeterministicAttentionChat(page)
 
-    const command = await sendChatMessage(page, composer, 'Click the area I meant across disconnect and reconnect')
+    const command = await sendChatMessage(page, composer, 'attention call ui_action_select')
     await findVisible(page, root => root.locator('[data-wippy-attention-overlay]'), 'Attention selection overlay', 30_000)
-    const pendingFunction = await waitForPersistedMessage(
-      page,
-      command.session_id,
-      message => message.type === 'private_function'
-        && message.metadata?.call_id === 'attention-e2e-select-1'
-        && message.metadata.status === 'pending',
-    )
+    const request = await waitForUiActionRequest(page, command.session_id, 'select')
+    const disconnectedAt = Date.now()
     expect(await disconnectAttentionSockets(page)).toBeGreaterThan(0)
     await expect.poll(async () => {
       try {
@@ -934,28 +927,17 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
 
     await waitForAttentionSocketReplacement(page)
     const reopenedComposer = await openPersistedSession(page, command.session_id)
-    const lifecycle = await waitForPersistedMessage(
-      page,
-      command.session_id,
-      message => message.message_id === pendingFunction.message_id
-        && message.type === 'private_function'
-        && message.metadata?.status !== 'pending',
-      45_000,
-    )
-    expect(lifecycle.metadata?.status).toBe('success')
-    expect(lifecycle.metadata?.result).toEqual(expect.objectContaining({
-      in_reply_to_action_id: expect.any(String),
-      session_id: command.session_id,
-      status: 'disconnected',
-    }))
-    const completedFunctions = (await sessionMessages(page, command.session_id)).filter(message => (
-      message.message_id === pendingFunction.message_id
-      && message.type === 'private_function'
-      && message.metadata?.status === 'success'
-    ))
-    expect(completedFunctions).toHaveLength(1)
+    const reply = await waitForAssistantReply(page, command.session_id, command.persistedMessageId,
+      message => message.data.startsWith('INVENTORY tools='))
+    // FR-029: "each pending call of that group MUST end once as unavailable
+    // without waiting for its timeout" and "The turn continues."
+    // The existing fixture reports the next model step's tools and note.
+    expect(reply.data).toBe('INVENTORY tools= note=yes')
+    expect(Date.now() - disconnectedAt).toBeLessThan(30_000)
+    expect(Date.now()).toBeLessThan(Date.parse(request.data.expires_at))
+    // FR-007 forbids "a live update, a history row" for a private tool.
+    expect(await turnFunctionCalls(page, command.session_id, command.persistedMessageId)).toEqual([])
     await waitForSessionComposerReady(page, command.session_id)
-    await waitForAssistantReply(page, command.session_id, command.persistedMessageId)
     expect((await sessionMessages(page, command.session_id)).filter(message => message.message_id === command.persistedMessageId)).toHaveLength(1)
     await expectNoAttentionDebugChat(page, command.session_id)
 
@@ -1203,7 +1185,7 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     expect(persisted).toHaveLength(1)
     expect(persisted[0].data).toBe(text)
     expect(persisted[0].metadata?.context_attachments).toEqual([context])
-    expect(history.filter(message => message.type === 'assistant' && message.metadata?.source_id === first.persistedMessageId)).toHaveLength(1)
+    expect(sessionTurnMessages(history, first.persistedMessageId!)).toHaveLength(1)
   })
 
   for (const arrayBytes of [8, 16, 24, 32].map(kib => kib * 1024)) {
@@ -1601,11 +1583,17 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     const request = await waitForUiActionRequest(page, command.session_id, 'select')
     expect(request.data.host_instance_id).toBe(ownerHost)
 
-    const otherContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL })
+    // The second tab reuses the owning tab's sign-in, as a second tab of one
+    // browser does. A new password sign-in of the same user replaces the relay
+    // user hub and ends the owning tab's sessions 10 s later (wippyai/userspace#89).
+    const otherContext = await browser.newContext({
+      baseURL: testInfo.project.use.baseURL,
+      storageState: await page.context().storageState(),
+    })
     try {
       const other = await otherContext.newPage()
       await installAttentionWireTap(other)
-      await bootAttentionTracer(other, cell)
+      await bootAttentionTracer(other, cell, undefined, false)
       // The second tab learns its own Host identity from a turn in its own
       // session, then follows the owning session.
       const otherComposer = await startDeterministicAttentionChat(other)
@@ -1674,8 +1662,10 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     expect(JSON.stringify(report.results[0])).toContain('Attention tool is not enabled for the current effective agent')
     const refused = (await sessionMessages(page, plain.session_id)).filter(message => ['function', 'private_function'].includes(message.type)
       && message.metadata?.call_id?.startsWith('attention-e2e-read-'))
-    expect(refused).toHaveLength(1)
-    expect(refused[0].metadata?.status).toBe('error')
+    // FR-007 forbids "a live update, a history row" and "error text" for a private tool.
+    // The deterministic report above proves refusal without exposing a tool row.
+    expect(refused).toHaveLength(0)
+    expect(await turnFunctionCalls(page, plain.session_id, forced.persistedMessageId)).toEqual([])
     expect(await capturedUiActionRequests(page)).toHaveLength(0)
     expect((await capturedWireMessages(page)).filter(message => message.type === 'session_ui_action_result')).toHaveLength(0)
 
@@ -1766,18 +1756,15 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
       composer,
       `ATTENTION_READ css-scoped ${JSON.stringify({ selector: 'button', root })}`,
     )
-    await waitForReadReport(page, command.session_id, command.persistedMessageId)
-
-    const calls = await turnFunctionCalls(page, command.session_id, command.persistedMessageId)
-    const diagnostics = JSON.stringify(calls).slice(0, 12_000)
-    expect(calls.map(call => call.function_name), diagnostics).toEqual([
-      'attention_get_tree',
-      'attention_find_css',
-      'attention_find_css',
-    ])
-
-    const [tree, first, second] = calls.map(call => call.result)
-    const expandRef = (result: typeof tree, value: unknown) => {
+    const report = await waitForReadReport(page, command.session_id, command.persistedMessageId)
+    const diagnostics = JSON.stringify(report).slice(0, 12_000)
+    expect(report.mode).toBe('css-scoped')
+    expect(report.results, diagnostics).toHaveLength(3)
+    // FR-007 forbids "a name, argument, result, error text or timing visible
+    // to any user or client". Check pagination through the fixture's answer.
+    expect(await turnFunctionCalls(page, command.session_id, command.persistedMessageId)).toEqual([])
+    const [, first, second] = report.results
+    const expandRef = (result: typeof first, value: unknown) => {
       const [nodeId, mountIndex] = value as [string, number]
       const [hostInstanceId, mountId, generation] = result.mounts![mountIndex - 1]
       return {
@@ -1788,26 +1775,38 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
       }
     }
 
-    expect(calls[0].arguments, diagnostics).toEqual({ scope: root, limit: 1, depth: 0 })
-    expect(tree, diagnostics).toEqual(expect.objectContaining({
-      status: 'inspected',
-      root: [expect.any(String), expect.any(Number)],
-    }))
-    expect(expandRef(tree, tree.root), diagnostics).toEqual(root)
-    expect(tree.nodes, diagnostics).toHaveLength(1)
-    expect(tree.nodes![0][tree.columns!.indexOf('kind')], diagnostics).toBe('shadow-root')
+    // Protocol section 7: "Existing stale-observation withdrawal can still
+    // limit model replay." Read the original tree on the browser reply path.
+    const requests = (await capturedUiActionRequests(page)).filter(request => request.data.session_id === command.session_id
+      && request.data.mode === 'inspect')
+    expect(requests, diagnostics).toHaveLength(3)
+    const queries = requests.map(request => request.data.query as {
+      operation: string
+      args: Record<string, unknown>
+      scope: Record<string, unknown>
+    })
+    expect(queries.map(query => query.operation)).toEqual(['tree', 'find', 'find'])
+    expect(queries[0].args).toEqual({ limit: 1, depth: 0 })
+    expect(JSON.stringify(queries[0].scope)).toContain(root.node_id)
+    expect(queries[1].args.limit).toBe(1)
+    expect(JSON.stringify(queries[1])).toContain(root.node_id)
+    expect(queries[2]).toEqual({ ...queries[1], args: { ...queries[1].args, continuation: first.continuation } })
+    const treeResults = await terminalResultsForAction(page, requests[0].data.action_id)
+    expect(treeResults).toHaveLength(1)
+    expect(treeResults[0].data.status).toBe('inspected')
+    const tree = (treeResults[0].data as { inspection?: {
+      data?: { root?: typeof root, nodes?: Array<{ kind: string }> }
+    } }).inspection?.data
+    expect(tree?.root).toEqual(root)
+    expect(tree?.nodes).toHaveLength(1)
+    expect(tree?.nodes?.[0].kind).toBe('shadow-root')
 
-    expect(calls[1].arguments, diagnostics).toEqual({ selector: 'button', limit: 1, root })
     expect(first, diagnostics).toEqual(expect.objectContaining({
       status: 'inspected',
       continuation: expect.any(String),
     }))
     expect(first.outcome, diagnostics).not.toBe('stale')
     expect(first.nodes, diagnostics).toHaveLength(1)
-    expect(calls[2].arguments, diagnostics).toEqual({
-      ...calls[1].arguments,
-      continuation: first.continuation,
-    })
     expect(second, diagnostics).toEqual(expect.objectContaining({ status: 'inspected' }))
     expect(second.outcome, diagnostics).not.toBe('stale')
     expect(second.nodes, diagnostics).toHaveLength(1)
@@ -1866,8 +1865,7 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     const attachments = await findVisibleRole(page, 'button', /^Attachments/)
 
     // The tool turn has two assistant steps: the call, then the final answer.
-    const finalAnswer = (sourceId: string) => waitForPersistedMessage(page, seed.session_id, message => message.type === 'assistant'
-      && message.metadata?.source_id === sourceId && message.data.startsWith('Attention context is now'))
+    const finalAnswer = (sourceId: string) => waitForAssistantReply(page, seed.session_id, sourceId, message => message.data.startsWith('Attention context is now'))
     const enable = await sendChatMessage(page, await waitForSessionComposerReady(page, seed.session_id), 'Please enable attention context for this session')
     expect((await finalAnswer(enable.persistedMessageId)).data)
       .toBe(`Attention context is now enabled for this session at revision ${initial.revision + 1}.`)
@@ -1901,18 +1899,21 @@ test.describe(`Attention agent acceptance: ${describeCell}`, () => {
     await bootAttentionTracer(page, cell)
     const composer = await startDeterministicAttentionChat(page)
     const failed = await sendChatMessage(page, composer, 'ATTENTION_E2E_FORCE_PROVIDER_ERROR for this turn')
-    const notice = await waitForPersistedMessage(page, failed.session_id, message => message.type === 'system'
-      && message.metadata?.source_id === failed.persistedMessageId)
-    expect(notice.metadata?.system_action).toBe('turn_failed')
-    expect(notice.data).toContain('ATTENTION_E2E_FORCED_PROVIDER_ERROR')
+    let notice: Awaited<ReturnType<typeof sessionMessages>>[number] | undefined
+    await expect.poll(async () => {
+      notice = sessionTurnMessages(await sessionMessages(page, failed.session_id), failed.persistedMessageId, 'system')
+        .find(message => message.metadata?.system_action === 'turn_failed')
+      return Boolean(notice)
+    }, { message: 'provider failure notice in the failed user turn' }).toBe(true)
+    expect(notice!.metadata?.system_action).toBe('turn_failed')
+    expect(notice!.data).toContain('ATTENTION_E2E_FORCED_PROVIDER_ERROR')
 
     const ready = await waitForSessionComposerReady(page, failed.session_id)
     const next = await sendChatMessage(page, ready, 'Verify the session after the provider error')
     expect(next.session_id).toBe(failed.session_id)
     expect((await waitForAssistantReply(page, failed.session_id, next.persistedMessageId)).data).toBe('ATTENTION_E2E_CONTEXT_MISSING')
     const history = await sessionMessages(page, failed.session_id)
-    expect(history.filter(message => message.type === 'assistant' && message.metadata?.source_id === failed.persistedMessageId
-      && message.data.length > 0)).toHaveLength(0)
+    expect(sessionTurnMessages(history, failed.persistedMessageId).filter(message => message.data.length > 0)).toHaveLength(0)
   })
 })
 
@@ -1939,12 +1940,17 @@ test.describe(`Attention disabled acceptance: ${describeCell}`, () => {
     expect(pointing.data.context_attachments).toBeUndefined()
     expect(pointing.data.context_attachments_ref).toBeUndefined()
     expect(capturedHttpStageMetrics(page).filter(metric => metric.method === 'POST')).toHaveLength(0)
-    // Read-only trait authority remains bound to this Host when optional
-    // attachment and overlay capabilities are disabled.
+    // FR-028: "Attention MUST count as on only when the app's configuration
+    // sets enabled: true", so the Host sends no Attention identity. FR-024:
+    // it still declares every group, here unavailable with reason config_off.
+    const off = { available: false, reason: 'config_off' }
     expect(pointing.data.runtime_context).toEqual({
       attention: {
-        host_instance_id: expect.any(String),
-        agent_actions_enabled: false,
+        availability: {
+          surface_id: expect.any(String),
+          revision: expect.any(Number),
+          groups: { reads: off, ui_actions: off, visual_capture: off, context_control: off },
+        },
       },
     })
     await waitForSessionComposerReady(page, pointing.session_id)

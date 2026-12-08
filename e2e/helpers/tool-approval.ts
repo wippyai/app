@@ -9,9 +9,10 @@ import { sessionMessages } from './session-messages'
  * Helpers of the tool approval specs (`e2e/tool-approval*.spec.ts`).
  *
  * The selectors and texts below belong to the Wippy Web Host approval card.
- * They are copied from Host commit 3583fc38 (MR !67, released in Web Host
- * 1.0.72) and each one names its source line there. Do not invent a selector:
- * change it here when the Host changes, in one place.
+ * Card hooks come from Host commit 3583fc38 (MR !67, released in Web Host
+ * 1.0.72). Decided-row hooks follow
+ * Host 1.0.74, shared/ui/call-details/tool-call-row.vue. Change the selectors
+ * here when the Host changes.
  */
 
 // ── Gates ────────────────────────────────────────────────────────────────────
@@ -43,8 +44,10 @@ export const AGENTS = {
   session: 'app.tool_approval_demo:session_agent',
   /** `timeout_seconds: 30` (scenario 7). */
   expiry: 'app.tool_approval_demo:expiry_agent',
-  /** `require: all` with a private tool and a delegate (scenario 12). */
+  /** `require: all` asks for public tools and delegation (scenario 12). */
   all: 'app.tool_approval_demo:all_agent',
+  /** `require: all_strict` forbids private tools. */
+  strict: 'app.tool_approval_demo:all_strict_agent',
   /** No approval trait. */
   plain: 'app.tool_approval_demo:plain_agent',
 } as const
@@ -65,11 +68,16 @@ export const SEL = {
   reasonInput: '.chat-approval__reason-input',
   /** The one-line argument summary of a card: tool-approval-card.vue:294. */
   summary: '.chat-approval__summary code',
-  /** A decided call: tool-approval-decided.vue:101 (class), :106 (data-state), :115 (decision text), :116 (elsewhere label), :117 (run status), :120 (details toggle). */
-  decided: '.chat-approval-decided',
+  /** Host 1.0.74: tool-call-row.vue. Decision text and elsewhere label are inside the opened panel. */
+  decided: '.chat-tool-row.chat-approval-decided',
   decidedDecision: '.chat-approval-decided__decision',
   decidedElsewhere: '.chat-approval-decided__elsewhere',
   decidedStatus: '.chat-approval-decided__status',
+  rowIcon: '.chat-tool-row__icon',
+  rowNote: '.chat-tool-row__note',
+  rowName: '.chat-tool-row__name',
+  rowToggle: '.chat-tool-row__toggle',
+  rowPanel: '.chat-tool-row__panel',
   /** The grants chip and its list: tool-approval-grants-chip.vue:65 (root), :68 (chip button), :79 (item), :92 (Revoke button). */
   grants: '.chat-approval-grants',
   grantsChip: '.chat-approval-grants__chip',
@@ -97,32 +105,10 @@ export const SEL = {
 
 /** Source: Host src/i18n/default/text.json at 3583fc38, keys under `chat.toolApproval`. */
 export const TEXT = {
-  /** `decided.approved`, line 89. */
-  approved: 'Approved',
-  /** `decided.approvedNotRun`, line 94. The peer of a call that was denied with Stop. */
-  approvedNotRun: 'Approved, but not run',
-  /** `decided.approvedAll`, line 90. Approve all with scope `batch`. */
-  approvedAll: 'Approved with Approve all',
-  /** `decided.allowedTool`, line 91, with the tool title. */
-  allowedTool: (tool: string) => `Allowed ${tool} for this session`,
-  /** `decided.allowedSession`, line 92. */
-  allowedSession: 'Allowed for this session',
   /** `decided.autoApproved`, line 93, and `autoApproved`, line 128. The mark on a tool chip that a grant allowed. */
   autoApproved: 'Auto-approved',
-  /** `decided.deniedReason`, line 96. */
-  deniedReason: (reason: string) => `Denied: ${reason}`,
-  /** `decided.denied`, line 95. */
-  denied: 'Denied',
-  /** `decided.expired`, line 97. */
-  expired: 'Not run: no decision in time',
-  /** `decided.cancelled`, line 98. Stop while a card waits. */
-  cancelled: 'Not run: you stopped the assistant',
-  /** `decided.superseded`, line 99. A steering message while a card waits. */
-  superseded: 'Skipped because you sent a message',
   /** `decided.elsewhere`, line 103. */
   elsewhere: 'Decided in another window',
-  /** `status.stopped`, line 110. */
-  stopped: 'Stopped',
   /** `approveAll.tool.label`, line 44. */
   approveAllTool: 'Approve all: this tool',
   /** `approveAll.session.label`, line 49. */
@@ -142,11 +128,9 @@ export const TEXT = {
 } as const
 
 /**
- * The decision text of a state that carries the decision time: `<label>, <h:mm>`.
- * Host tool-approval-decided.vue:47-51 adds the time to an approved decision (every
- * kind of approval) and to a plain denial. It does not add it to a denial with a
- * reason, expiry, Stop, supersession, interruption, unavailable or limit.
- * The Host test tool-approval-decided.test.ts:66 matches `/^Approved, \d{1,2}:\d{2}/`.
+ * A decision label with its time: `<label>, <h:mm>`.
+ * Host 1.0.74 uses `Approved by you` and `Denied by you` in the opened panel.
+ * Older Host cells can supply their own label.
  */
 export function withTime(label: string): RegExp {
   return new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, \\d{1,2}:\\d{2}`)
@@ -190,10 +174,29 @@ export type Scope = Page | FrameLocator | Locator
  */
 export async function openToolApprovalChat(page: Page, capture: Capture, registryId: string): Promise<Scope> {
   await loginAsAdmin(page)
+  // Let the home page finish loading first: leaving it earlier cancels its requests, and
+  // Firefox and WebKit then also log errors from the frames that go away.
+  await capture.settled(300, 15_000, true)
   capture.reset()
   // The page has no sidebar entry, so open it by URL.
   await page.goto('/session-forms-demo')
   const demo = page.frameLocator(DEMO_PAGE_IFRAME_SELECTOR)
+  if (registryId === AGENTS.strict) {
+    // The demo has a fixed agent list. Start the new fixture with its real
+    // agents-list token through the same page proxy, without rebuilding assets.
+    await page.waitForLoadState('networkidle')
+    await demo.locator('body').evaluate(async () => {
+      const wippy = (window as unknown as { $W: { instance: () => Promise<{ api: { get: (url: string) => Promise<{ data: { agents: Array<{ title: string, start_token: string }> } }> } }>, host: () => Promise<{ startChat: (token: string, options: { sidebar: boolean }) => void }> } }).$W
+      const api = await wippy.instance()
+      const response = await api.api.get('/api/v1/agents/list')
+      const agent = response.data.agents.find(item => item.title === 'Tool Approval All Strict Fixture')
+      if (!agent?.start_token) throw new Error('All Strict Fixture is not registered; restart the Demo with the new Session')
+      const host = await wippy.host()
+      host.startChat(agent.start_token, { sidebar: false })
+    })
+    await expect(page.getByPlaceholder(TEXT.idlePlaceholder)).toBeVisible({ timeout: 15_000 })
+    return getHostFrame(page)
+  }
   // The agent cards share a title prefix, so match the card by registry id.
   const agentCard = demo.locator('.rounded-lg').filter({ hasText: registryId })
   await expect(agentCard, `the demo page lists ${registryId}: start the app with TOOL_APPROVAL_DEV_FIXTURES=true`).toHaveCount(1, { timeout: 15_000 })
@@ -251,10 +254,16 @@ export async function settle(card: Locator) {
  * send, or did not get the confirmation).
  */
 export async function approveWhenArmed(card: Locator) {
+  await decideWhenArmed(card, 'approve')
+}
+
+/** Use the same armed wait for Approve and for the reason form's submit. */
+export async function decideWhenArmed(card: Locator, name: 'approve' | 'deny' | 'send-reason') {
+  await card.page().bringToFront()
   // A scroll moves the buttons, and the Host restarts its 500 ms wait on any move. Playwright
   // scrolls the button into view by itself right before it clicks, and the Host then counts
   // that scroll as a move and drops the click. So the button is brought into view first.
-  await action(card, 'approve').scrollIntoViewIfNeeded()
+  await action(card, name).scrollIntoViewIfNeeded({ timeout: 20_000 })
   await settle(card)
   await card.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   await expect(card, 'the card is still armed two animation frames later').toHaveAttribute(SEL.armedAttr, 'true')
@@ -271,10 +280,10 @@ export async function approveWhenArmed(card: Locator) {
     new MutationObserver(read).observe(element, { attributes: true, attributeFilter: [attribute] })
     return seen
   }, SEL.phaseAttr)
-  await action(card, 'approve').click()
+  await action(card, name).click({ timeout: 20_000 })
   const gone = await expect(card).toHaveCount(0).then(() => true, () => false)
   expect(await badPhases.jsonValue(), 'the card was never in phase failed or not_confirmed').toEqual([])
-  expect(gone, 'the card took the approval click and went away').toBe(true)
+  expect(gone, 'the card took the decision click and went away').toBe(true)
 }
 
 /** The decided lines of the chat (a call that had a card and now has a decision). */

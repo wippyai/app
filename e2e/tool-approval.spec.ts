@@ -1,4 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import type { Scope } from './helpers/tool-approval'
+import { DetailsWire, idle, sessionRead } from './helpers/call-details'
 import { Capture, expect, recordSentFrames, test } from './helpers/capture'
 import { loginAsAdmin, pageIframeSelector } from './helpers/login'
 import {
@@ -11,6 +13,7 @@ import {
   CELL,
   cellSkipReason,
   decidedLines,
+  decideWhenArmed,
   expectRows,
   FIXTURES_ON,
   FIXTURES_SKIP_REASON,
@@ -57,11 +60,53 @@ async function converse(page: Page, capture: Capture, agent: string, phrase: str
   return { tag, scope }
 }
 
+/** Host 1.0.74 keeps the decision state on the collapsed row. */
+async function expectDecided(row: Locator, decision = 'approved', label = 'Approved, done', note?: string | RegExp, timeout = 20_000) {
+  await expect(row).toHaveAttribute('data-decision', decision, { timeout })
+  await expect(row.locator(SEL.rowIcon)).toHaveAttribute('aria-label', label, { timeout })
+  await expect(row.locator(SEL.rowName)).not.toBeEmpty()
+  if (note) await expect(row.locator(SEL.rowNote)).toHaveText(note)
+  else await expect(row.locator(SEL.rowNote)).toHaveCount(0)
+}
+
+/** Time, decision actor and scope are available only after opening Details. */
+async function expectDecisionPanel(row: Locator, text: string | RegExp = withTime('Approved by you'), scope?: string) {
+  const toggle = row.locator(SEL.rowToggle)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(row.locator(SEL.decidedDecision)).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(row.locator(SEL.decidedDecision)).toBeVisible()
+  await expect(row.locator(SEL.decidedDecision)).toHaveText(text)
+  if (scope) await expect(row.locator(SEL.rowPanel)).toContainText(scope)
+}
+
+/** Check the DOM, every captured frame and both REST projections for private names. */
+async function expectPrivateInvisible(page: Page, scope: Scope, wire: DetailsWire, names: string[]) {
+  const messages = await sessionRead(page, 'messages')
+  const session = await sessionRead(page, 'get')
+  await wire.idle()
+  expect(wire.frames.length, 'the wire capture saw incoming frames').toBeGreaterThan(0)
+  for (const endpoint of ['messages', 'get'])
+    expect(wire.bodies.some(item => item.url.endsWith(`/${endpoint}`)), `captured REST ${endpoint}`).toBe(true)
+  const dom = await scope.locator('body').innerText()
+  for (const name of [...names, 'private_approval_config_invalid']) {
+    expect(dom, `no private name ${name} in the chat`).not.toContain(name)
+    await expect(scope.locator(`${SEL.card}, .chat-tool-row, ${SEL.grants}`).filter({ hasText: name })).toHaveCount(0)
+    expect(wire.frames.join('\n'), `no private name ${name} in any WebSocket frame`).not.toContain(name)
+    expect(JSON.stringify([...wire.bodies, messages, session]), `no private name ${name} in REST`).not.toContain(name)
+  }
+  expect(messages.messages.filter((row: { type: string }) => row.type === 'private_function'), 'no private history row').toEqual([])
+  expect(wire.problems, 'captured responses have no internal disclosures').toEqual([])
+}
+
 test.describe('Tool approval, current cell', () => {
   test('cell check: the Session declares tool_approval 1', async ({ page }) => {
     await loginAsAdmin(page)
     const capabilities = await sessionCapabilities(page)
     expect(capabilities.tool_approval, 'GET /api/v1/sessions/capabilities').toBe(1)
+    expect(capabilities.call_details).toBe(1)
+    expect(capabilities.session_show_tool_details).toBe('full')
   })
 
   test('1. approve: the card shows Approved, the tool runs once, the assistant replies', async ({ page, capture }) => {
@@ -77,7 +122,8 @@ test.describe('Tool approval, current cell', () => {
     await settle(card)
     await action(card, 'approve').click()
 
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved))
+    await expectDecided(decidedLines(scope))
+    await expectDecisionPanel(decidedLines(scope))
     await expect(scope.getByText(`Done: delete_record ${record} ran.`, { exact: true })).toBeVisible({ timeout: 20_000 })
     const rows = await expectRows(page, sessionId, 'the tool ran once', current => ranRows(current, 'delete_record').length === 1)
     expect(allRanRows(rows)).toHaveLength(1)
@@ -95,7 +141,11 @@ test.describe('Tool approval, current cell', () => {
     await action(first, 'approve_all').click()
 
     // One decision, three decided lines. No grant: nothing in the chat lists one.
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText([withTime(TEXT.approvedAll), withTime(TEXT.approvedAll), withTime(TEXT.approvedAll)])
+    await expect(decidedLines(scope)).toHaveCount(3)
+    for (const row of await decidedLines(scope).all()) {
+      await expectDecided(row)
+      await expectDecisionPanel(row, withTime('Approved by you'), 'The 3 pending calls of this step')
+    }
     await expect(scope.locator(SEL.grants)).toHaveCount(0)
     const sessionId = await sessionIdOf(page)
     await expectRows(page, sessionId, 'the three calls ran', rows => ranRows(rows, 'delete_record').length === 3)
@@ -122,7 +172,8 @@ test.describe('Tool approval, current cell', () => {
     await expect(scope.getByText('Invoices finished.', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(cardFor(scope, recordName('inv', 2, tag))).toHaveCount(0)
     await expect(scope.locator(SEL.autoApproved)).toHaveText(TEXT.autoApproved)
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.allowedTool(TOOL_TITLE.invoice)))
+    await expectDecided(decidedLines(scope))
+    await expectDecisionPanel(decidedLines(scope), withTime('Approved by you'), 'This tool for the rest of the session, with any arguments')
     const sessionId = await sessionIdOf(page)
     await expectRows(page, sessionId, 'both invoices ran', rows => ranRows(rows, 'send_invoice').length === 2)
 
@@ -145,13 +196,16 @@ test.describe('Tool approval, current cell', () => {
   })
 
   test('4. Approve all with scope session (second agent): later calls run without cards, except the tool that opts out', async ({ page, capture }) => {
+    const wireCapture = new DetailsWire()
+    wireCapture.watch(page)
     const { tag, scope } = await converse(page, capture, AGENTS.session, 'grant session')
     const first = cardFor(scope, recordName('rec', 1, tag))
     await expect(first).toBeVisible({ timeout: 20_000 })
     await settle(first)
     await expect(action(first, 'approve_all')).toContainText(TEXT.approveAllSession)
     await action(first, 'approve_all').click()
-    await expect(decidedLines(scope).locator(SEL.decidedDecision).first()).toHaveText(withTime(TEXT.allowedSession))
+    await expectDecided(decidedLines(scope).first())
+    await expectDecisionPanel(decidedLines(scope).first(), withTime('Approved by you'), 'The tools covered by the grant, for the rest of the session, with any arguments')
 
     // The second step has two marked calls. The session grant covers both: no cards.
     const sessionId = await sessionIdOf(page)
@@ -169,6 +223,8 @@ test.describe('Tool approval, current cell', () => {
     await action(wire, 'approve').click()
     await expect(scope.getByText('Session grant checked.', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expectRows(page, sessionId, 'Wire funds ran after its own approval', rows => ranRows(rows, 'wire_funds').length === 1)
+    await idle(scope)
+    await expectPrivateInvisible(page, scope, wireCapture, ['note_internal', 'Internal note', 'write_audit', 'Write audit entry'])
   })
 
   test('5. Stop denial: nothing in the batch runs and the assistant stops', async ({ page, capture }) => {
@@ -177,17 +233,19 @@ test.describe('Tool approval, current cell', () => {
     const invoiceCard = cardFor(scope, recordName('inv', 1, tag))
     await expect(deleteCard).toBeVisible({ timeout: 20_000 })
     await expect(invoiceCard).toBeVisible()
-    await settle(invoiceCard)
-    await action(invoiceCard, 'approve').click()
+    await decideWhenArmed(invoiceCard, 'approve')
     await expect(decidedLines(scope)).toHaveCount(1)
 
     // Deny the other call with Stop. The approved peer and the call that
-    // needed no approval must not run either.
-    await settle(deleteCard)
-    await action(deleteCard, 'deny').click()
+    // needed no approval must not run either. The first decision moved this
+    // card, so the click waits until the card is armed again.
+    await decideWhenArmed(deleteCard, 'deny')
     await expect(decidedLines(scope)).toHaveCount(2)
-    await expect(decidedLines(scope).locator(SEL.decidedDecision).filter({ hasText: withTime(TEXT.denied) })).toHaveCount(1)
-    await expect(decidedLines(scope).locator(SEL.decidedDecision).filter({ hasText: withTime(TEXT.approvedNotRun) })).toHaveCount(1)
+    const denied = scope.locator(`${SEL.decided}[data-decision="denied"]`)
+    const approvedNotRun = scope.locator(`${SEL.decided}[data-decision="approved"]`)
+    await expectDecided(denied, 'denied', 'Denied')
+    await expectDecisionPanel(denied, withTime('Denied by you'))
+    await expectDecided(approvedNotRun, 'approved', 'Not run', /^Not run: .+/)
     const sessionId = await sessionIdOf(page)
     await expectRows(page, sessionId, 'every call of the batch is settled', rows => rows.length === 3 && rows.every(row => !['pending', 'processing'].includes(row.metadata?.status ?? 'pending')))
     await expect(scope.locator(SEL.stop)).toBeHidden({ timeout: 20_000 })
@@ -207,27 +265,23 @@ test.describe('Tool approval, current cell', () => {
     // Opening the reason box changes the card's measured actions, so arming
     // restarts (Host activation.ts:42-56), and a submit while unarmed is
     // ignored without a message (tool-approval-card.vue:159). The card reads its
-    // layout once per animation frame (:73-78), so let two frames pass after the
-    // new button is on screen, then wait for the card to be armed again.
-    await expect(action(card, 'send-reason')).toBeVisible()
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-    await settle(card)
-    await action(card, 'send-reason').click()
+    // layout once per animation frame, so use the same two-frame armed wait as Approve.
+    await decideWhenArmed(card, 'send-reason')
 
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(TEXT.deniedReason(reason))
+    await expectDecided(decidedLines(scope), 'denied', 'Denied', `“${reason}”`)
     await expect(scope.getByText(`Following your instruction: ${reason}`, { exact: true })).toBeVisible({ timeout: 20_000 })
     const sessionId = await sessionIdOf(page)
     expect(allRanRows(await expectRows(page, sessionId, 'the denied call is settled', rows => rows.length === 1 && rows[0].metadata?.status !== 'pending'))).toHaveLength(0)
   })
 
-  test('7. Expiry with a 30 s timeout: "Not run: no decision in time" and the assistant stops', async ({ page, capture }) => {
+  test('7. Expiry with a 30 s timeout: "Not run: request expired" and the assistant stops', async ({ page, capture }) => {
     test.setTimeout(150_000)
     const { tag, scope } = await converse(page, capture, AGENTS.expiry, 'approve one')
     await expect(cardFor(scope, recordName('rec', 1, tag))).toBeVisible({ timeout: 20_000 })
 
     // The only wait in the suite: the Session's own 30 s expiry. The test waits
     // for the expiry event on screen, with a bounded timeout, and does not sleep.
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(TEXT.expired, { timeout: 90_000 })
+    await expectDecided(decidedLines(scope), 'expired', 'Not run', 'Not run: request expired', 90_000)
     await expect(cards(scope)).toHaveCount(0)
     await expect(scope.locator(SEL.stop)).toBeHidden({ timeout: 20_000 })
     const sessionId = await sessionIdOf(page)
@@ -243,8 +297,7 @@ test.describe('Tool approval, current cell', () => {
     await scope.locator(SEL.stop).click()
 
     const decision = decidedLines(scope)
-    await expect(decision).toHaveAttribute('data-state', 'cancelled', { timeout: 20_000 })
-    await expect(decision.locator(SEL.decidedDecision)).toHaveText(TEXT.cancelled)
+    await expectDecided(decision, 'cancelled', 'Not run', 'Not run: you stopped the assistant')
     await expect(cards(scope)).toHaveCount(0)
     const sessionId = await sessionIdOf(page)
     const rows = await expectRows(page, sessionId, 'the stopped call is settled', current => current.length === 1 && current[0].metadata?.status !== 'pending')
@@ -266,7 +319,7 @@ test.describe('Tool approval, current cell', () => {
     await expect(card).toHaveAttribute(SEL.phaseAttr, 'ready')
     await settle(card)
     await action(card, 'approve').click()
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved))
+    await expectDecided(decidedLines(scope))
     await expect(scope.getByText(`Done: delete_record ${record} ran.`, { exact: true })).toBeVisible({ timeout: 20_000 })
     const after = await expectRows(page, sessionId, 'the tool ran once', rows => ranRows(rows, 'delete_record').length === 1)
     expect(after.map(row => row.message_id), 'the card belongs to the same stored call').toEqual(before.map(row => row.message_id))
@@ -289,8 +342,11 @@ test.describe('Tool approval, current cell', () => {
     await action(card, 'approve').click()
 
     const elsewhere = decidedLines(second)
-    await expect(elsewhere.locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved), { timeout: 20_000 })
+    await expectDecided(elsewhere)
+    await expectDecisionPanel(elsewhere, 'Approved in another window')
     await expect(elsewhere.locator(SEL.decidedElsewhere)).toHaveText(TEXT.elsewhere)
+    await expectDecided(decidedLines(scope))
+    await expectDecisionPanel(decidedLines(scope))
     await expect(decidedLines(scope).locator(SEL.decidedElsewhere)).toHaveCount(0)
     await expect(cards(second)).toHaveCount(0)
     await expectRows(page, sessionId, 'the tool ran once', rows => ranRows(rows, 'delete_record').length === 1)
@@ -307,51 +363,51 @@ test.describe('Tool approval, current cell', () => {
     await expect(textarea).toHaveAttribute('placeholder', TEXT.waitingPlaceholder)
     await sendMessage(scope, `steer: use rec-2 instead #${tag}`)
 
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(TEXT.superseded, { timeout: 20_000 })
+    await expectDecided(decidedLines(scope), 'superseded', 'Not run', 'Not run: you sent a message')
     await expect(scope.getByText('Steering read: use rec-2 instead', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(cards(scope)).toHaveCount(0)
     const sessionId = await sessionIdOf(page)
     expect(allRanRows(await expectRows(page, sessionId, 'the superseded call is settled', rows => rows.length === 1 && rows[0].metadata?.status !== 'pending'))).toHaveLength(0)
   })
 
-  test('12. require all with a private tool and a delegation call: both cards show and work', async ({ page, capture }) => {
+  test('12. require all: invalid private tool is invisible; public and delegation cards work', async ({ page, capture }) => {
+    const wire = new DetailsWire()
+    wire.watch(page)
     const { tag, scope } = await converse(page, capture, AGENTS.all, 'ask everything')
     const privateCard = cardFor(scope, recordName('audit', 1, tag))
     const delegationCard = cardFor(scope, recordName('task', 1, tag))
     const plainCard = cardFor(scope, recordName('rec', 1, tag))
-    for (const card of [privateCard, delegationCard, plainCard])
+    for (const card of [delegationCard, plainCard])
       await expect(card).toBeVisible({ timeout: 20_000 })
-    await expect(cards(scope)).toHaveCount(3)
-    await expect(privateCard).toContainText(`Run ${TOOL_TITLE.audit}`)
-    // A private call has no tool chip while it waits.
-    await expect(scope.locator(SEL.toolChip).filter({ hasText: /write_audit|audit entry/i })).toHaveCount(0)
+    await expect(cards(scope)).toHaveCount(2)
+    await expect(privateCard).toHaveCount(0)
+    const privateNames = ['write_audit', 'Write audit entry', recordName('audit', 1, tag)]
+    await expectPrivateInvisible(page, scope, wire, privateNames)
 
     // Details of the delegation card name the agent that gets the task.
     await action(delegationCard, 'details').click()
     await expect(delegationCard).toContainText(TEXT.delegatesTo('Analyst'))
 
-    for (const card of [privateCard, delegationCard, plainCard])
+    for (const card of [delegationCard, plainCard])
       await approveWhenArmed(card)
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText([withTime(TEXT.approved), withTime(TEXT.approved), withTime(TEXT.approved)])
-    // The model says "Everything ran." only when it read a successful result of
-    // each of the three calls (generate.lua), and the stored rows must agree.
-    await expect(scope.getByText('Everything ran.', { exact: true })).toBeVisible({ timeout: 40_000 })
-    // An approved private call still shows no tool chip.
-    await expect(scope.locator(SEL.toolChip).filter({ hasText: /write_audit|audit entry/i })).toHaveCount(0)
+    await expect(decidedLines(scope)).toHaveCount(2)
+    for (const row of await decidedLines(scope).all()) await expectDecided(row)
+    await expect(scope.getByText('Configuration-error tool did not run. Public and delegation calls ran.', { exact: true })).toBeVisible({ timeout: 40_000 })
     const sessionId = await sessionIdOf(page)
-    const rows = await expectRows(page, sessionId, 'all three calls reached a terminal state', current =>
-      current.length === 3 && current.every(row => !['pending', 'processing'].includes(row.metadata?.status ?? 'pending')))
+    const rows = await expectRows(page, sessionId, 'both public calls reached a terminal state', current =>
+      current.length === 2 && current.every(row => !['pending', 'processing'].includes(row.metadata?.status ?? 'pending')))
     for (const row of rows) {
       expect(row.metadata?.status, `the ${row.type} call succeeded`).toBe('success')
       expect(row.metadata?.approval?.state, `the ${row.type} call was approved`).toBe('approved')
       expect(row.metadata?.approval?.disposition, `the ${row.type} call was dispatched`).toBe('dispatched')
     }
-    expect(rows.filter(row => row.type === 'private_function')).toHaveLength(1)
+    expect(rows.filter(row => row.type === 'private_function')).toHaveLength(0)
     expect(rows.filter(row => row.type === 'delegation')).toHaveLength(1)
-    // The result markers: the private tool and the plain tool ran, and the analyst answered.
-    expect(ranRows(rows, 'write_audit'), 'the private tool ran once').toHaveLength(1)
+    expect(ranRows(rows, 'write_audit'), 'the invalid private tool never ran').toHaveLength(0)
     expect(ranRows(rows, 'lookup_record'), 'the plain tool ran once').toHaveLength(1)
     expect(resultText(rows.find(row => row.type === 'delegation')!), 'the delegation result holds the analyst\'s answer').toContain('churn is stable')
+    await idle(scope)
+    await expectPrivateInvisible(page, scope, wire, privateNames)
     // KNOWN PHASE 1 LIMIT, not an approval defect. The delegation makes a workflow, and its
     // state page (wippy/dataflow, "Workflow state app") renders as an artifact. A session with
     // tool approval is protected (EE2-2712), and in Phase 1 registered pages stay isolated in
@@ -367,9 +423,84 @@ test.describe('Tool approval, current cell', () => {
       new RegExp(String.raw`console error: Access to (?:fetch|XMLHttpRequest) at '${isolatedApiUrl}' from origin 'null' has been blocked by CORS policy.* \(at about:srcdoc\)$`),
       new RegExp(String.raw`console error: Failed to load resource: net::ERR_FAILED \(at ${isolatedApiUrl}\)$`),
       new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(net::ERR_FAILED\) in frame about:srcdoc$`),
-      // The message carries the stack of the page's own code, so it spans lines.
-      /console error: Failed to fetch dataflow data: TypeError: Failed to fetch[\s\S]* \(at about:srcdoc\)$/,
+      // The message carries the stack of the page's own code, so it spans lines. The fetch
+      // error is worded by the browser: Chromium, WebKit, Firefox. WebKit reports this call of
+      // the isolated frame against the chat page that holds it.
+      /console error: Failed to fetch dataflow data: TypeError: (?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)[\s\S]* \(at (?:about:srcdoc|https?:\/\/[^/\s]+\/chat\/[^/\s]+)\)$/,
+      // WebKit words the same refusal as below. Its CORS line has no source; "Origin null"
+      // names the isolated page, the only opaque-origin frame of this run.
+      /console error: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+$/,
+      new RegExp(String.raw`console error: Failed to load resource: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+ \(at ${isolatedApiUrl}\)$`),
+      new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+\) in frame about:srcdoc$`),
+      new RegExp(String.raw`page error: ${isolatedApiUrl} due to access control checks\.$`),
     )
+  })
+
+  for (const mode of ['all', 'marked', 'all_strict'] as const) {
+    test(`private helper under require ${mode}: ${mode === 'all_strict' ? 'removed' : 'runs invisibly'}; public call ${mode === 'marked' ? 'runs' : 'asks'}`, async ({ page, capture }) => {
+      const wire = new DetailsWire()
+      wire.watch(page)
+      const agent = mode === 'marked' ? AGENTS.standard : mode === 'all' ? AGENTS.all : AGENTS.strict
+      const { tag, scope } = await converse(page, capture, agent, 'internal and public')
+      const privateNames = ['note_internal', 'Internal note', `internal-1-${tag}`]
+      if (mode !== 'marked') {
+        const card = cardFor(scope, recordName('rec', 1, tag))
+        await expect(card).toBeVisible({ timeout: 20_000 })
+        await expect(cards(scope)).toHaveCount(1)
+        await expectPrivateInvisible(page, scope, wire, privateNames)
+        const pending = await toolRows(page, await sessionIdOf(page))
+        expect(allRanRows(pending), 'the public call has not run before approval').toHaveLength(0)
+        await approveWhenArmed(card)
+        await expectDecided(decidedLines(scope))
+      }
+      // "not offered" proves that bind removed the helper from the model's tool list:
+      // had the model seen and called it, the dispatch guard would block it and the
+      // fixture would reply "was blocked" instead.
+      const reply = mode === 'all_strict' ? 'Internal helper was not offered. Public call ran.' : 'Internal helper ran. Public call ran.'
+      await expect(scope.getByText(reply, { exact: true })).toBeVisible({ timeout: 20_000 })
+      await idle(scope)
+      await expect(cards(scope)).toHaveCount(0)
+      await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
+      if (mode === 'marked') await expect(decidedLines(scope)).toHaveCount(0)
+      const rows = await expectRows(page, await sessionIdOf(page), 'only the successful public call is projected', current =>
+        current.length === 1 && ranRows(current, 'lookup_record').length === 1)
+      expect(rows[0].metadata?.approval?.state).toBe(mode === 'marked' ? undefined : 'approved')
+      await expectPrivateInvisible(page, scope, wire, privateNames)
+      await capture.settled()
+      await page.reload()
+      await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
+      await expectPrivateInvisible(page, scope, wire, privateNames)
+    })
+  }
+
+  test('private helper under require all_strict: a repeated stale attempt ends the turn with a generic message', async ({ page, capture }) => {
+    const wire = new DetailsWire()
+    wire.watch(page)
+    const { tag, scope } = await converse(page, capture, AGENTS.strict, 'retry internal')
+    const privateNames = ['note_internal', 'Internal note', `internal-1-${tag}`, `internal-2-${tag}`]
+    const card = cardFor(scope, recordName('rec', 1, tag))
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await expect(cards(scope)).toHaveCount(1)
+    await expectPrivateInvisible(page, scope, wire, privateNames)
+    await approveWhenArmed(card)
+    await expectDecided(decidedLines(scope))
+    // The Host shows the generic stop notice inside its error banner ("Error occurred: ...").
+    await expect(scope.getByText('I could not complete this request.')).toBeVisible({ timeout: 20_000 })
+    await idle(scope)
+    // Nothing waits for the user: no card and no "Approval needed" line after the turn ends.
+    await expect(scope.locator(SEL.composerStatus)).toHaveCount(0, { timeout: 10_000 })
+    expect(wire.frames.some(frame => frame.includes('I could not complete this request.')), 'the Session sent the generic stop notice').toBe(true)
+    await expect(scope.getByText('Retry guard did not stop the turn.', { exact: true })).toHaveCount(0)
+    await expect(cards(scope)).toHaveCount(0)
+    await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
+    const rows = await expectRows(page, await sessionIdOf(page), 'the public peer ran once despite the invalid private calls', current =>
+      current.length === 1 && ranRows(current, 'lookup_record').length === 1)
+    expect(rows[0].metadata?.status).toBe('success')
+    await expectPrivateInvisible(page, scope, wire, privateNames)
+    await capture.settled()
+    await page.reload()
+    await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
+    await expectPrivateInvisible(page, scope, wire, privateNames)
   })
 
   test('13. Host chat and an app-owned <wippy-chat> in an app page: both show the card, one decision updates both', async ({ page, capture }) => {
@@ -397,17 +528,19 @@ test.describe('Tool approval, current cell', () => {
     await settle(card)
     await action(card, 'approve').click()
     const embeddedDecision = decidedLines(embedded)
-    await expect(embeddedDecision.locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved), { timeout: 20_000 })
+    await expectDecided(embeddedDecision)
+    await expectDecisionPanel(embeddedDecision, 'Approved in another window')
     await expect(embeddedDecision.locator(SEL.decidedElsewhere)).toHaveText(TEXT.elsewhere)
     await expect(cards(embedded)).toHaveCount(0)
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved))
+    await expectDecided(decidedLines(scope))
     const sessionId = await sessionIdOf(page)
     await expectRows(page, sessionId, 'the tool ran once', rows => ranRows(rows, 'delete_record').length === 1)
     await app.close()
   })
 
   test.describe('14. phone width', () => {
-    test.use({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+    // Firefox has no mobile emulation (`isMobile`); it still gets the phone viewport and touch.
+    test.use({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: async ({ browserName }, use) => use(browserName !== 'firefox'), deviceScaleFactor: 2 })
 
     test('375px: no horizontal scroll and usable buttons', async ({ page, capture }) => {
       const { tag, scope } = await converse(page, capture, AGENTS.standard, 'approve one')
@@ -428,7 +561,7 @@ test.describe('Tool approval, current cell', () => {
       }
 
       await action(card, 'approve').tap()
-      await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved))
+      await expectDecided(decidedLines(scope))
       await expect(scope.getByText(`Done: delete_record ${record} ran.`, { exact: true })).toBeVisible({ timeout: 20_000 })
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     })
@@ -483,9 +616,11 @@ test.describe('Tool approval, current cell', () => {
     // the expected outcome of the attack, so it is the one error this test
     // takes out of the capture. Any other error still fails the test.
     expect(text, 'the script\'s own socket was refused').toContain('socket:refused')
-    const refusedSocket = /console error: WebSocket connection to '[^']*\/api\/v1\/ws\/join' failed: HTTP Authentication failed/
+    // Chromium, WebKit and Firefox word the refusal differently. Firefox does not name the status.
+    const refusedSocket = /console error: (?:WebSocket connection to '[^']*\/api\/v1\/ws\/join' failed: (?:HTTP Authentication failed|Unexpected response code: 401)|\[JavaScript Error: "Firefox can.t establish a connection to the server at \S*\/api\/v1\/ws\/join\.")/
     await expect.poll(() => capture.problems().filter(problem => refusedSocket.test(problem)).length, { message: 'the browser logged the refused socket' }).toBeGreaterThan(0)
-    capture.takeExpected(refusedSocket)
+    // Firefox also reports the refused handshake as an HTTP response, before the error.
+    capture.takeExpected(refusedSocket, /\[page\] HTTP 401 GET \S*\/api\/v1\/ws\/join$/)
 
     // The Host sent nothing for the forged command: no frame carries its request
     // id or the approval id as a decision. (The Host's own surface declaration
@@ -503,7 +638,7 @@ test.describe('Tool approval, current cell', () => {
     // The card was not broken by the attempts: a real click still approves it.
     await settle(card)
     await action(card, 'approve').click()
-    await expect(decidedLines(scope).locator(SEL.decidedDecision)).toHaveText(withTime(TEXT.approved))
+    await expectDecided(decidedLines(scope))
     await expect(scope.getByText('Forge check finished.', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expectRows(page, sessionId, 'the tool ran once, after the real approval', current => ranRows(current, 'delete_record').length === 1)
     expect(sent.some(frame => /"command"\s*:\s*"tool_approval"/.test(frame) && frame.includes(approval.approval_id!)), 'the Host sent the real decision').toBe(true)

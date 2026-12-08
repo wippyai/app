@@ -34,6 +34,8 @@ export default defineConfig({
     '**/attention-tracer.spec.ts',
     '**/attention-agent.spec.ts',
     '**/attention-restart-*.spec.ts',
+    '**/attention-availability*.spec.ts',
+    '**/tool-approval-upgrade-*.spec.ts',
   ],
   fullyParallel: false, // Wippy session is stateful; serialize for now.
   forbidOnly: !!process.env.CI,

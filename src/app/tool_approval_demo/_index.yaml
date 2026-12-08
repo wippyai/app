@@ -180,13 +180,226 @@ entries:
     pool:
       size: 4
 
-  # Private and marked: its call has no tool chip, and it still asks.
+  # Phase 0 gallery tool. Unmarked; require: all still asks.
+  - name: fail_record_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Fail record lookup
+      comment: Deterministic failed call for the current chat gallery
+      llm_alias: fail_record
+      llm_description: Returns a fixed fixture failure.
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "record": { "type": "string", "description": "Name of the record." }
+          },
+          "required": ["record"]
+        }
+    source: file://tools.lua
+    modules: []
+    method: fail_record
+    pool:
+      size: 4
+
+  # Phase 0 gallery tool. Unmarked; require: all still asks.
+  - name: slow_record_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Slow record lookup
+      comment: Waits twenty seconds for running and stopped captures
+      llm_alias: slow_record
+      llm_description: Reads a fixture record after twenty seconds.
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "record": { "type": "string", "description": "Name of the record." }
+          },
+          "required": ["record"]
+        }
+    source: file://slow_record.lua
+    modules:
+      - time
+    method: slow_record
+    pool:
+      size: 4
+
+  # Phase 0 gallery tool. Unmarked; require: all still asks.
+  - name: big_result_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Large record result
+      comment: Returns a nested object with a twenty KB string
+      llm_alias: big_result
+      llm_description: Reads a fixture record with a large nested JSON result.
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "record": { "type": "string", "description": "Name of the record." }
+          },
+          "required": ["record"]
+        }
+    source: file://tools.lua
+    modules: []
+    method: big_result
+    pool:
+      size: 4
+
+  # Phase 1: writeOnly is masked before previews, summaries and history.
+  - name: masked_email_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Save masked email
+      llm_alias: masked_email
+      llm_description: Saves a fixture contact without returning its email.
+      input_schema: |
+        { "type": "object", "properties": {
+          "email": { "type": "string", "writeOnly": true },
+          "label": { "type": "string" }
+        }, "required": ["email", "label"] }
+    source: file://tools.lua
+    modules: []
+    method: masked_email
+
+  # Phase 1 old-Host control: its existing approval viewer renders masked text.
+  - name: masked_email_approval_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Approve masked email
+      llm_alias: masked_email_approval
+      llm_description: Saves a masked fixture contact after approval.
+      approval: required
+      input_schema: |
+        { "type": "object", "properties": {
+          "email": { "type": "string", "writeOnly": true },
+          "label": { "type": "string" }
+        }, "required": ["email", "label"] }
+    source: file://tools.lua
+    modules: []
+    method: masked_email
+
+  # Phase 1: sensitive result paths belong in meta.display.sensitive.result.
+  - name: sensitive_result_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Read sensitive result
+      llm_alias: sensitive_result
+      llm_description: Returns a masked token and public result fields.
+      display:
+        sensitive:
+          result: ["/token"]
+      input_schema: |
+        { "type": "object", "properties": { "record": { "type": "string" } }, "required": ["record"] }
+    source: file://tools.lua
+    modules: []
+    method: sensitive_result
+
+  # Phase 1: empty string and explicit JSON null stay distinct.
+  - name: empty_result_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Empty fixture result
+      llm_alias: empty_result
+      llm_description: Returns the requested empty fixture value.
+      input_schema: |
+        { "type": "object", "properties": { "kind": { "type": "string", "enum": ["empty", "null"] } }, "required": ["kind"] }
+    source: file://empty_result.lua
+    modules: [json]
+    method: empty_result
+
+  # Phase 1: unmarked private call. Use plain/summary or require: marked agents.
+  - name: private_details_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: B3 private details sentinel
+      llm_alias: private_details_sentinel
+      llm_description: Runs an invisible fixture operation without approval.
+      private: true
+      input_schema: |
+        { "type": "object", "properties": { "entry": { "type": "string" } }, "required": ["entry"] }
+    source: file://tools.lua
+    modules: []
+    method: private_details
+
+  # Phase 1: a tool layer hides the result while arguments remain readable.
+  - name: hidden_result_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Hidden fixture result
+      llm_alias: hidden_result
+      llm_description: Returns a result hidden by the tool display layer.
+      display:
+        result: none
+      input_schema: |
+        { "type": "object", "properties": { "record": { "type": "string" } }, "required": ["record"] }
+    source: file://tools.lua
+    modules: []
+    method: hidden_result
+
+  # Phase 1: full result permission must not expose a hidden error.
+  - name: hidden_error_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Hidden fixture error
+      llm_alias: hidden_error
+      llm_description: Fails with its error part hidden.
+      display:
+        result: full
+        error: none
+      input_schema: |
+        { "type": "object", "properties": { "record": { "type": "string" } }, "required": ["record"] }
+    source: file://tools.lua
+    modules: []
+    method: fail_record
+
+  # Phase 1: escaped text must never create HTML elements or network requests.
+  - name: text_result_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Text fixture result
+      llm_alias: text_result
+      llm_description: Returns HTML and invisible characters as plain fixture text.
+      input_schema: |
+        { "type": "object", "properties": { "record": { "type": "string" } }, "required": ["record"] }
+    source: file://tools.lua
+    modules: []
+    method: text_result
+
+  # Private and unmarked: runs invisibly under marked/all; invalid under all_strict.
+  - name: note_internal_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Internal note
+      llm_alias: note_internal
+      llm_description: Records an internal fixture note.
+      private: true
+      input_schema: |
+        { "type": "object", "properties": { "entry": { "type": "string" } }, "required": ["entry"] }
+    source: file://tools.lua
+    modules: []
+    method: note_internal
+
+  # Private and marked: configuration error when approval is active.
   - name: write_audit_tool
     kind: function.lua
     meta:
       type: tool
       title: Write audit entry
-      comment: Fixture tool that is private and needs approval
+      comment: Private marked fixture tool that must be removed at bind and blocked at dispatch
       llm_alias: write_audit
       llm_description: Writes an entry to the audit log.
       private: true
@@ -238,7 +451,7 @@ entries:
         - fixture
     prompt: |
       The fixture tools delete_record, send_invoice, wire_funds, lookup_record,
-      write_audit and make_forger are used only by scripted phrases. The
+      write_audit, note_internal and make_forger are used only by scripted phrases. The
       scripted model calls them; do not call them.
     tools:
       - app.tool_approval_demo:delete_record_tool
@@ -246,7 +459,20 @@ entries:
       - app.tool_approval_demo:wire_funds_tool
       - app.tool_approval_demo:lookup_record_tool
       - app.tool_approval_demo:write_audit_tool
+      - app.tool_approval_demo:note_internal_tool
       - app.tool_approval_demo:make_forger_tool
+      - app.tool_approval_demo:fail_record_tool
+      - app.tool_approval_demo:slow_record_tool
+      - app.tool_approval_demo:big_result_tool
+      # Phase 1 call-details scenarios for the approval fixture agents.
+      - app.tool_approval_demo:masked_email_tool
+      - app.tool_approval_demo:masked_email_approval_tool
+      - app.tool_approval_demo:sensitive_result_tool
+      - app.tool_approval_demo:empty_result_tool
+      - app.tool_approval_demo:private_details_tool
+      - app.tool_approval_demo:hidden_result_tool
+      - app.tool_approval_demo:hidden_error_tool
+      - app.tool_approval_demo:text_result_tool
 
   # Agent A: the trait with its defaults (require marked, approve_all off,
   # timeout 900 s, 10 requests per turn). The steering trait lets a person type
@@ -346,23 +572,22 @@ entries:
           timeout_seconds: 30
       - id: app.tool_approval_demo:fixture_tools
 
-  # require: all, so every call asks: private tools, delegation calls and tools
-  # that are not marked.
+  # require: all asks for public tools and delegation; private helpers run invisibly.
   - name: all_agent
     kind: registry.entry
     meta:
       name: tool-approval-all-fixture-agent
       type: agent.gen1
       title: Tool Approval All Fixture
-      comment: Deterministic fixture agent where every call needs approval, delegation calls included
+      comment: Deterministic fixture agent where public calls and delegation need approval
       icon: tabler:shield-half
       group: Test fixtures
       class:
         - public
     prompt: |
-      You are the deterministic tool approval fixture agent where every call
-      needs approval. Say "ask everything" for a private call, a delegation
-      call and a plain call in one step.
+      Say "ask everything" to skip the invalid private marked tool and ask for
+      the public and delegation calls. Say "internal and public" to run a
+      private helper invisibly alongside a public call that asks.
     model: tool-approval-deterministic
     max_tokens: 4096
     traits:
@@ -370,6 +595,33 @@ entries:
       - id: wippy.session.traits:tool_approval
         context:
           require: all
+      - id: app.tool_approval_demo:fixture_tools
+    delegates:
+      - id: app.tool_approval_demo:analyst_agent
+        name: ask_analyst
+        rule: for the churn analysis
+
+  # require: all_strict asks for public tools and forbids private tools.
+  - name: all_strict_agent
+    kind: registry.entry
+    meta:
+      name: tool-approval-all-strict-fixture-agent
+      type: agent.gen1
+      title: Tool Approval All Strict Fixture
+      comment: Deterministic fixture agent that forbids private tools
+      icon: tabler:shield-lock
+      group: Test fixtures
+      class: [public]
+    prompt: |
+      Say "internal and public" to skip the removed private helper and ask for
+      the public call. Say "retry internal" to test stale private calls.
+    model: tool-approval-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.session.traits:steering
+      - id: wippy.session.traits:tool_approval
+        context:
+          require: all_strict
       - id: app.tool_approval_demo:fixture_tools
     delegates:
       - id: app.tool_approval_demo:analyst_agent
@@ -412,6 +664,43 @@ entries:
     max_tokens: 4096
     tools:
       - app.tool_approval_demo:lookup_record_tool
+      - app.tool_approval_demo:fail_record_tool
+      - app.tool_approval_demo:slow_record_tool
+      - app.tool_approval_demo:big_result_tool
+
+      # Phase 1 plain scenarios also run on the published Session cell.
+      - app.tool_approval_demo:masked_email_tool
+      - app.tool_approval_demo:sensitive_result_tool
+      - app.tool_approval_demo:empty_result_tool
+      - app.tool_approval_demo:private_details_tool
+      - app.tool_approval_demo:hidden_result_tool
+      - app.tool_approval_demo:hidden_error_tool
+      - app.tool_approval_demo:text_result_tool
+
+  # Phase 1 agent layer: summary arguments/results, hidden error, readable time.
+  # The hidden_result tool additionally supplies the hidden-part-line case.
+  - name: summary_agent
+    kind: registry.entry
+    meta:
+      name: call-details-summary-fixture-agent
+      type: agent.gen1
+      title: Call Details Summary Fixture
+      comment: Deterministic agent with summary-only call details
+      icon: tabler:list-details
+      group: Test fixtures
+      class: [public]
+    prompt: Say lookup one or hidden details for summary-only tool details.
+    model: tool-approval-deterministic
+    max_tokens: 4096
+    traits:
+      - id: wippy.session.traits:call_details
+        context:
+          arguments: summary
+          result: summary
+          error: none
+          timing: summary
+      - id: wippy.session.traits:tool_approval
+      - id: app.tool_approval_demo:fixture_tools
 
   # Scenario 18 of EE2-2713: a real model (the one the app's own agents use)
   # with the approval trait defaults and two fixture tools. lookup_record is not
