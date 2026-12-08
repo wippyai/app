@@ -268,15 +268,15 @@ and facade 0.6.57, which loads Web Host 1.0.74. A workspace replacement is
 needed only to test a Session or agent that is not published yet.
 
 The current cell uses published Session 0.8.0, agent 0.5.17 and facade 0.6.57
-from `wippy.lock`. The facade loads Web Host 1.0.74. Set `SESSION_SHOW_TOOL_DETAILS=full`
-in the runtime environment. The cell check requires `tool_approval: 1`,
+from `wippy.lock`. The facade loads Web Host 1.0.74. Launch with
+`-o wippy.session:session_show_tool_details:default=full`. The cell check requires `tool_approval: 1`,
 `call_details: 1` and `session_show_tool_details: full`. Run cells one at a
 time, because they share one port and one database.
 
 | Cell | Runtime | Host | Playwright environment | Scenarios |
 |---|---|---|---|---|
-| `current` | Session 0.8.0 from `wippy.lock`, or an unpublished Session by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); runtime `SESSION_SHOW_TOOL_DETAILS=full` | Host 1.0.74 from the facade default, or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
-| `old-host` | The same Session; runtime `SESSION_SHOW_TOOL_DETAILS=full` | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
+| `current` | Session 0.8.0 from `wippy.lock`, or an unpublished Session by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); package parameter `session_show_tool_details=full` | Host 1.0.74 from the facade default, or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
+| `old-host` | The same Session; package parameter `session_show_tool_details=full` | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
 | `old-session` | The published `wippy/session` 0.7.0, the last Session without approval, with no workspace replacement: set its `version` in `wippy.lock` to `0.7.0` and run `wippy install --refresh wippy/session` before the launch | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
 Launch a cell from this repository, then run its specs from another shell. The
@@ -284,15 +284,16 @@ Launch a cell from this repository, then run its specs from another shell. The
 
 ```powershell
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
-$env:SESSION_SHOW_TOOL_DETAILS = 'full'
+$env:WIPPY_OVERRIDES = 'wippy.session:session_show_tool_details:default=full'
 Remove-Item Env:FACADE_URL, Env:WIPPY_CONFIG -ErrorAction SilentlyContinue
 make.bat run-dev
 ```
 
-The example uses the published modules and the facade's default Host. To test
-an unpublished Session or agent, set `WIPPY_CONFIG` to a workspace file that
-replaces that module before the launch. To test an unpublished Host, set
-`FACADE_URL=http://localhost:5173` and start its dev server.
+`run-dev` passes each `;`-separated entry of `WIPPY_OVERRIDES` to Wippy as an
+`-o` argument. The example uses the published modules and the facade's default
+Host. To test an unpublished Session or agent, set `WIPPY_CONFIG` to a workspace
+file that replaces that module before the launch. To test an unpublished Host,
+set `FACADE_URL=http://localhost:5173` and start its dev server.
 
 ```powershell
 $env:WIPPY_URL = '<the app origin that run-dev printed>'
@@ -301,7 +302,7 @@ $env:TOOL_APPROVAL_CELL = 'current'
 pnpm test:e2e:tool-approval -- --project=chromium
 ```
 
-For `old-host`, keep `SESSION_SHOW_TOOL_DETAILS=full` and launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
+For `old-host`, keep the same `WIPPY_OVERRIDES` and launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
 `old-session`, clear `WIPPY_CONFIG` to disable any unpublished module replacements.
 Pin `wippy/session` to 0.7.0 as the table says, launch, and run
@@ -618,12 +619,12 @@ bundles and start the Host on port 5173. Run the cells one at a time on port
 8097 with the same databases. Stop the active cell before starting another.
 Restart the runtime after Lua or YAML changes.
 
-| Cell | Session workspace layer | Facade URL | Runtime visibility |
+| Cell | Session workspace layer | Facade URL | Package parameter |
 |---|---|---|---|
-| `current` | `--config .wippy.yaml`, plus `--config <workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `switch-off` | Same layers as `current` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=none` |
-| `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `old-session` | `--config .wippy.yaml` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, unused by Session 0.7.4 |
+| `current` | `--config .wippy.yaml`, plus `--config <workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `session_show_tool_details=full` |
+| `switch-off` | Same layers as `current` | `http://localhost:5173` | `session_show_tool_details=none` |
+| `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` |
+| `old-session` | `--config .wippy.yaml` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | `session_show_tool_details=full`, unused by Session 0.7.4 |
 
 Without a workspace file, the cells use Session 0.8.0 from `wippy.lock`. To
 test an unpublished Session, supply a workspace file (`<workspace.yaml>`) that
@@ -649,7 +650,6 @@ Set the runtime environment before launching a call-details cell:
 
 ```powershell
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
-$env:SESSION_SHOW_TOOL_DETAILS = 'full' # use 'none' for switch-off
 ```
 
 Use the Wippy binary from the prerequisites with these common arguments:
@@ -661,21 +661,23 @@ run -c --config .wippy.yaml
 -o wippy.facade:render_engine:default=iframe
 -o app:gateway:addr=:8097
 -o wippy.facade:fe_facade_url:default=<facade URL from the table>
+-o wippy.session:session_show_tool_details:default=full
 ```
 
 To test an unpublished Session, add `--config <workspace.yaml>` after the first
-config for all cells except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` and the visibility
-variable from the table in the instance environment. The local `.env` endpoint
+config for all cells except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` in the
+instance environment and use the package parameter from the table. The local `.env` endpoint
 settings must agree with the port override: `APP_PORT=8097`,
 `WIPPY_URL=http://127.0.0.1:8097`, and the project's `APP_BASE_URL` and
 `PUBLIC_API_URL` on port 8097. The app dependency supplies no details default.
-Set `SESSION_SHOW_TOOL_DETAILS=full` for current and old-host launches, and
-`SESSION_SHOW_TOOL_DETAILS=none` for switch-off. The old-session launch keeps
-`SESSION_SHOW_TOOL_DETAILS=full` for a consistent environment, although 0.7.4
+Use `-o wippy.session:session_show_tool_details:default=full` for current and old-host launches, and
+`-o wippy.session:session_show_tool_details:default=none` for switch-off. The old-session launch keeps
+`-o wippy.session:session_show_tool_details:default=full`, although 0.7.4
 has no details capability.
 
-Session 0.7.4 has no `session_show_tool_details` requirement. Session 0.8.0
-declares that requirement. The
+Session 0.7.4 has none of these settings. Published Session 0.8.x has only
+`session_show_tool_details`. The `-o` argument sets its default, and the OS
+environment variable `SESSION_SHOW_TOOL_DETAILS` still overrides it on 0.8.x. The
 [framework linking contract](https://wippy.ai/en/guides/components#when-values-resolve)
 resolves declared requirements, rather than requiring every supplied parameter
 to be consumed. Recorded Session 0.7.4 availability and upgrade-seed runs booted
@@ -842,11 +844,8 @@ and supplies its URL and log path. Tests never start or stop Wippy or the Host.
 The fixtures are installed only in `.local/e2e-runtime-tmp/src/app`.
 Keep the `tool-approval-fixtures` profile for E08 and S8.3.
 
-Set the visibility in the availability runtime's environment before launching:
-
-```powershell
-$env:SESSION_SHOW_TOOL_DETAILS = 'full'
-```
+Set the visibility with `-o wippy.session:session_show_tool_details:default=full`
+when launching the availability runtime.
 
 Common runtime arguments, from `.local/e2e-runtime-tmp`, are:
 
@@ -858,6 +857,7 @@ run -c --config <absolute Demo .wippy.yaml> --config <absolute cell workspace co
   -o wippy.facade:render_engine:default=iframe
   -o wippy.facade:fe_facade_url:default=http://localhost:5173
   -o wippy.session:title_function_id:default=app.attention_e2e:title
+  -o wippy.session:session_show_tool_details:default=full
 ```
 
 The workspace config sets the cell's Attention value (see below). It can also
@@ -870,17 +870,17 @@ seed/verify pair. No test edits a database directly.
 The first config is this checkout's `.wippy.yaml`, which declares the fixture
 profile. The prepared runtime does not copy that file.
 
-| `ATTENTION_AVAILABILITY_CELL` | Cell JSON before CSV quoting | Module and Host selection | Runtime visibility | Main phase expectation |
+| `ATTENTION_AVAILABILITY_CELL` | Cell JSON before CSV quoting | Module and Host selection | Package parameter | Main phase expectation |
 |---|---|---|---|---|
-| `current` | A below | Current Session, agent and Host | `SESSION_SHOW_TOOL_DETAILS=full` | Full suite |
-| `default` | `{}` | Current modules | `SESSION_SHOW_TOOL_DETAILS=full` | No Attention tools; one off notice and configuration fix WARN |
-| `off` | `{"enabled":false}` | Current modules | `SESSION_SHOW_TOOL_DETAILS=full` | Same off expectation; also the restart phases |
-| `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | `SESSION_SHOW_TOOL_DETAILS=full` | No declaration means Attention hidden; public approvals still render |
-| `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` | Same legacy-Host expectation |
-| `session074` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | No availability capability or availability note; mutation tests skip |
-| `agent-old` | A | Current Session and Host; agent 0.5.16 pinned in `wippy.lock` | `SESSION_SHOW_TOOL_DETAILS=full` | Marked inventory remains usable; strict offers no Attention consent actions |
-| `upgrade-seed` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | Run only `upgrade-seed` phase |
-| `upgrade-verify` | A | Current modules, same seeded database | `SESSION_SHOW_TOOL_DETAILS=full` | Run only `upgrade-verify` phase |
+| `current` | A below | Current Session, agent and Host | `session_show_tool_details=full` | Full suite |
+| `default` | `{}` | Current modules | `session_show_tool_details=full` | No Attention tools; one off notice and configuration fix WARN |
+| `off` | `{"enabled":false}` | Current modules | `session_show_tool_details=full` | Same off expectation; also the restart phases |
+| `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | `session_show_tool_details=full` | No declaration means Attention hidden; public approvals still render |
+| `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` | Same legacy-Host expectation |
+| `session074` | A | Session 0.7.4; current Host and agent | `session_show_tool_details=full` (unused by 0.7.4) | No availability capability or availability note; mutation tests skip |
+| `agent-old` | A | Current Session and Host; agent 0.5.16 pinned in `wippy.lock` | `session_show_tool_details=full` | Marked inventory remains usable; strict offers no Attention consent actions |
+| `upgrade-seed` | A | Session 0.7.4; current Host and agent | `session_show_tool_details=full` (unused by 0.7.4) | Run only `upgrade-seed` phase |
+| `upgrade-verify` | A | Current modules, same seeded database | `session_show_tool_details=full` | Run only `upgrade-verify` phase |
 
 Before launching `session074` or `upgrade-seed`, run
 `node e2e/check-vendor.cjs session` from the Demo root. Before `agent-old`, run
@@ -929,7 +929,6 @@ $env:APP_BASE_URL = $env:WIPPY_URL
 $env:PUBLIC_API_URL = $env:WIPPY_URL
 $env:SESSION_UI_ACTION_TTL_SECONDS = '120'
 $env:SESSION_TOOL_APPROVAL_ENFORCEMENT = 'enforce'
-$env:SESSION_SHOW_TOOL_DETAILS = 'full'
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
 $env:WIPPY_LAYOUT = 'compat'
 $env:WIPPY_ENGINE = 'iframe'
@@ -1105,7 +1104,12 @@ The cell controls the runtime settings. Set the same cell name in the
 Playwright process. The suite checks capabilities and the effective session
 level before sending a fixture phrase.
 
-| `E2E_THINKING_CELL` | `SESSION_SHOW_THINKING` | `SESSION_THINKING_STREAM` | `SESSION_SHOW_TOOL_DETAILS` | Expected text |
+The next Session release, 0.9.0 (`feat/ee2-2866-thinking`), uses package parameters
+for these settings and `details_viewer_check`. It does not read their former
+environment variables. Pass `-o wippy.session:<name>:default=<value>` at launch,
+or set `parameters:` on the consumer app's `wippy/session` dependency (`ns.dependency`).
+
+| `E2E_THINKING_CELL` | `session_show_thinking` | `session_thinking_stream` | `session_show_tool_details` | Expected text |
 | --- | --- | --- | --- | --- |
 | `live` | `full` | `live` | `full` | Full-agent deltas, then masked REST text. |
 | `after-step` | `full` | `after_step` | `full` | Markers while running, then masked REST text. |
@@ -1204,10 +1208,10 @@ The coordinator starts the cell with the Phase 3 Session and Host changes,
 the deterministic thinking fixtures, and these runtime settings:
 
 ```text
-SESSION_SHOW_TOOL_DETAILS=full
-SESSION_SHOW_THINKING=full
-SESSION_THINKING_STREAM=live
-SESSION_DETAILS_VIEWER_CHECK=true
+-o wippy.session:session_show_tool_details:default=full
+-o wippy.session:session_show_thinking:default=full
+-o wippy.session:session_thinking_stream:default=live
+-o wippy.session:details_viewer_check:default=true
 ```
 
 In `src/app/security/_index.yaml`, add this policy to deny thinking reads for

@@ -480,6 +480,15 @@ async function dialogRoom(page: Page, row: Locator, label: string, wider: boolea
   const dialog = row.getByRole('dialog')
   await expect(dialog).toBeVisible()
   // PrimeVue scales and fades the dialog in. Measure after its transitions end.
+  await expect.poll(() => dialog.evaluate((node) => {
+    const element = node.closest<HTMLElement>('.p-dialog')
+    if (!element)
+      return false
+    const style = element.ownerDocument.defaultView!.getComputedStyle(element)
+    const transitioning = Array.from(element.classList).some(name => name.startsWith('p-dialog-enter') || name.startsWith('p-dialog-leave'))
+    const unscaled = style.transform === 'none' || (style.transform.startsWith('matrix') && Math.abs(element.getBoundingClientRect().width - element.offsetWidth) <= 0.5)
+    return !transitioning && unscaled && style.opacity === '1'
+  }), { message: `${label}: dialog entry transition has ended` }).toBe(true)
   await dialog.evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished)))
   const dialogValue = dialog.locator('[part="tool-panel-result"] pre')
   expect(await dialogValue.textContent(), `${label}: dialog shows the same value`).toBe(panelText)

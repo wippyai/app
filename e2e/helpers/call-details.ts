@@ -2,20 +2,28 @@ import type { Locator, Page, TestInfo, WebSocketRoute } from '@playwright/test'
 import type { Capture } from './capture'
 import type { Scope } from './tool-approval'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import process from 'node:process'
 import { test as base, expect } from './capture'
 import { getHostFrame, loginAsAdmin, pageIframeSelector, signedInPages } from './login'
-import { AGENTS, action, approveWhenArmed, cards, decideWhenArmed, FIXTURES_ON, FIXTURES_SKIP_REASON, newTag, SEL, sendMessage, sessionCapabilities, sessionIdOf, settle } from './tool-approval'
+import { action, AGENTS, approveWhenArmed, cards, decideWhenArmed, FIXTURES_ON, FIXTURES_SKIP_REASON, newTag, SEL, sendMessage, sendMessageWhenReady, sessionCapabilities, sessionIdOf, settle } from './tool-approval'
 
-export { expect, AGENTS, action, approveWhenArmed, cards, newTag, SEL, sendMessage, sessionIdOf }
+export { action, AGENTS, approveWhenArmed, cards, expect, newTag, SEL, sendMessage, sessionIdOf }
 export const CELL = process.env.CALL_DETAILS_CELL ?? 'current'
 export const SUMMARY_AGENT = 'app.tool_approval_demo:summary_agent'
 export const MASK = '[hidden: sensitive]'
 export const D = {
-  row: '.chat-tool-row', toggle: '.chat-tool-row__toggle', panel: '.chat-tool-row__panel',
-  icon: '.chat-tool-row__icon', note: '.chat-tool-row__note', timer: '.chat-tool-row__timer',
-  copy: '.chat-tool-panel__copy', dialogButton: '.chat-tool-panel__dialog-button',
-  hidden: '.chat-tool-panel__hidden-note', value: '.chat-tool-panel__value',
-  viewAll: '.chat-tool-panel__view-all', duration: '.chat-tool-panel__duration',
+  row: '.chat-tool-row',
+  toggle: '.chat-tool-row__toggle',
+  panel: '.chat-tool-row__panel',
+  icon: '.chat-tool-row__icon',
+  note: '.chat-tool-row__note',
+  timer: '.chat-tool-row__timer',
+  copy: '.chat-tool-panel__copy',
+  dialogButton: '.chat-tool-panel__dialog-button',
+  hidden: '.chat-tool-panel__hidden-note',
+  value: '.chat-tool-panel__value',
+  viewAll: '.chat-tool-panel__view-all',
+  duration: '.chat-tool-panel__duration',
 } as const
 
 export interface Descriptor {
@@ -44,12 +52,15 @@ export function disclosureProblems(input: unknown, path = '$'): string[] {
     const problems = FORBIDDEN_VALUES.filter(value => input.includes(value)).map(value => `${path}: forbidden fixture value ${value}`)
     const text = input.trim()
     if (text.startsWith('{') || text.startsWith('[')) {
-      try { problems.push(...disclosureProblems(JSON.parse(text), `${path}(json)`)) }
+      try {
+        problems.push(...disclosureProblems(JSON.parse(text), `${path}(json)`))
+      }
       catch { /* Ordinary text, not encoded JSON. */ }
     }
     return problems
   }
-  if (!input || typeof input !== 'object') return []
+  if (!input || typeof input !== 'object')
+    return []
   return Object.entries(input).flatMap(([key, value]) => [
     ...(FORBIDDEN_KEYS.has(key) ? [`${path}.${key}: internal field`] : []),
     ...((key === 'type' && (value === 'tool_call' || value === 'checkpoint')) ? [`${path}.${key}: forbidden chunk/row`] : []),
@@ -65,26 +76,35 @@ export class DetailsWire {
   private pending: Promise<void>[] = []
   recordFrame(text: string) {
     this.frames.push(text)
-    if (CELL === 'old-session') return
+    if (CELL === 'old-session')
+      return
     let value: unknown = text
-    try { value = JSON.parse(text) }
+    try {
+      value = JSON.parse(text)
+    }
     catch { /* Heartbeat text is still inspected for fixture sentinels. */ }
     this.problems.push(...disclosureProblems(value))
   }
+
   recordBody(url: string, body: unknown) {
     this.bodies.push({ url, body })
-    if (CELL !== 'old-session') this.problems.push(...disclosureProblems(body))
+    if (CELL !== 'old-session')
+      this.problems.push(...disclosureProblems(body))
   }
+
   watch(page: Page) {
     page.on('websocket', socket => socket.on('framereceived', frame => this.recordFrame(frame.payload.toString())))
-    page.on('response', response => {
-      if (!/\/api\/v1\/sessions\/(messages|get)(?:\?|$)/.test(response.url())) return
-      const read = response.text().then(text => {
+    page.on('response', (response) => {
+      if (!/\/api\/v1\/sessions\/(?:messages|get)(?:\?|$)/.test(response.url()))
+        return
+      const read = response.text().then((text) => {
         let body: unknown = text
-        try { body = JSON.parse(text) }
+        try {
+          body = JSON.parse(text)
+        }
         catch { this.problems.push(`Non-JSON history response: ${new URL(response.url()).pathname}`) }
         this.recordBody(new URL(response.url()).pathname, body)
-      }).catch(error => {
+      }).catch((error) => {
         // Navigation can cancel a response body. Capture separately checks the request.
         if (!/aborted|closed|No resource with given identifier|No data found/i.test(String(error)))
           this.problems.push(`History body could not be recorded: ${String(error)}`)
@@ -92,9 +112,13 @@ export class DetailsWire {
       this.pending.push(read)
     })
   }
+
   async idle() {
     let count = -1
-    while (count !== this.pending.length) { count = this.pending.length; await Promise.all(this.pending) }
+    while (count !== this.pending.length) {
+      count = this.pending.length
+      await Promise.all(this.pending)
+    }
   }
 }
 
@@ -158,7 +182,8 @@ export async function openDetailsChat(page: Page, capture: Capture, agent: strin
       const api = await wippy.instance()
       const response = await api.api.get('/api/v1/agents/list')
       const agent = response.data.agents.find(item => item.title === 'Call Details Summary Fixture')
-      if (!agent?.start_token) throw new Error('Call Details Summary Fixture is not registered; restart the Demo')
+      if (!agent?.start_token)
+        throw new Error('Call Details Summary Fixture is not registered; restart the Demo')
       const host = await wippy.host()
       host.startChat(agent.start_token, { sidebar: false })
     })
@@ -174,7 +199,9 @@ export async function openDetailsChat(page: Page, capture: Capture, agent: strin
   }
   await page.waitForLoadState('networkidle')
   const capabilities = await sessionCapabilities(page)
-  if (CELL === 'old-session') expect(capabilities.call_details).toBeUndefined()
+  if (CELL === 'old-session') {
+    expect(capabilities.call_details).toBeUndefined()
+  }
   else {
     expect(capabilities.call_details).toBe(1)
     expect(capabilities.session_show_tool_details).toBe(CELL === 'switch-off' ? 'none' : 'full')
@@ -189,10 +216,12 @@ export async function sessionRead(page: Page, endpoint: 'get' | 'messages', sess
   const id = sessionId ?? await sessionIdOf(page)
   return page.evaluate(async ({ endpoint, id }) => {
     const token = JSON.parse(localStorage.getItem('@wippy_token_info') ?? 'null')?.token
-    if (!token) throw new Error('No signed-in token')
+    if (!token)
+      throw new Error('No signed-in token')
     const query = new URLSearchParams({ session_id: id, limit: '100', cursor: '' })
     const response = await fetch(`/api/v1/sessions/${endpoint}?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
-    if (!response.ok) throw new Error(`${endpoint} returned ${response.status}`)
+    if (!response.ok)
+      throw new Error(`${endpoint} returned ${response.status}`)
     return response.json()
   }, { endpoint, id })
 }
@@ -208,7 +237,8 @@ export async function phrase(page: Page, scope: Scope, text: string, status = 'd
   const previous = await scope.locator(D.row).evaluateAll(rows => rows.map(row => row.getAttribute('data-message-id')))
   await sendMessage(scope, `${text} #${newTag()}`)
   await expect(scope.locator(D.row)).toHaveCount(previous.length + (text === 'many tools' ? 4 : 1), { timeout: 30_000 })
-  if (status !== 'running') await idle(scope)
+  if (status !== 'running')
+    await idle(scope)
   const ids = await scope.locator(D.row).evaluateAll(rows => rows.map(row => row.getAttribute('data-message-id')))
   const id = ids.find(id => id && !previous.includes(id))
   expect(id, 'live row has a stable stored message ID').toBeTruthy()
@@ -218,9 +248,14 @@ export async function phrase(page: Page, scope: Scope, text: string, status = 'd
 }
 
 const ICONS: Record<string, string> = {
-  Running: 'svg-spinners:gooey-balls-2', Checking: 'tabler:clock', Done: 'tabler:tool',
-  Failed: 'tabler:alert-triangle', Stopped: 'tabler:player-stop', 'Outcome unknown': 'tabler:help-circle',
-  'Approved, done': 'tabler:shield-check', Denied: 'tabler:shield-x',
+  'Running': 'svg-spinners:gooey-balls-2',
+  'Checking': 'tabler:clock',
+  'Done': 'tabler:tool',
+  'Failed': 'tabler:alert-triangle',
+  'Stopped': 'tabler:player-stop',
+  'Outcome unknown': 'tabler:help-circle',
+  'Approved, done': 'tabler:shield-check',
+  'Denied': 'tabler:shield-x',
 }
 export async function assertRow(row: Locator, status: string, label: string, note?: string, notRunIcon = 'tabler:ban', detailsVisible = true) {
   await expect(row).toHaveAttribute('data-status', status)
@@ -238,11 +273,12 @@ export async function assertRow(row: Locator, status: string, label: string, not
   if (status !== 'running') {
     const devBuild = await icon.locator('svg').evaluate(element => '__vueParentComponent' in element)
     if (devBuild) {
-      await expect.poll(() => icon.locator('svg').evaluate(element => {
-        type Instance = { props?: { icon?: unknown }, parent?: Instance }
+      await expect.poll(() => icon.locator('svg').evaluate((element) => {
+        interface Instance { props?: { icon?: unknown }, parent?: Instance }
         let instance = (element as unknown as { __vueParentComponent?: Instance }).__vueParentComponent
         while (instance) {
-          if (typeof instance.props?.icon === 'string') return instance.props.icon
+          if (typeof instance.props?.icon === 'string')
+            return instance.props.icon
           instance = instance.parent
         }
         return null
@@ -252,8 +288,11 @@ export async function assertRow(row: Locator, status: string, label: string, not
       base.info().annotations.push({ type: 'not-checked', description: `icon glyph name for "${label}" (production Host build)` })
     }
   }
-  else await expect(icon.locator('.chat-details-loader')).toHaveCount(1)
-  if (note) await expect(row.locator(D.note)).toHaveText(note)
+  else {
+    await expect(icon.locator('.chat-details-loader')).toHaveCount(1)
+  }
+  if (note)
+    await expect(row.locator(D.note)).toHaveText(note)
   else await expect(row.locator(D.note)).toHaveCount(0)
   const edge = await row.evaluate((element, status) => {
     const style = getComputedStyle(element)
@@ -276,8 +315,13 @@ export async function expand(row: Locator, key?: 'Enter' | 'Space') {
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   const id = await toggle.getAttribute('aria-controls')
   expect(id).toBeTruthy()
-  if (key) { await toggle.focus(); await toggle.press(key) }
-  else await toggle.click()
+  if (key) {
+    await toggle.focus()
+    await toggle.press(key)
+  }
+  else {
+    await toggle.click()
+  }
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(row.locator(D.panel)).toHaveAttribute('id', id!)
   await expect(row.locator(D.panel)).toBeVisible()
@@ -287,7 +331,9 @@ export async function panelActions(page: Page, row: Locator, expected: string | 
   await expect(panel).toContainText(expected)
   // Only clipboard is replaced. The content still comes from the real panel.
   await page.evaluate(() => {
-    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text: string) => { (window as unknown as { __b3Copy: string }).__b3Copy = text } })
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text: string) => {
+      (window as unknown as { __b3Copy: string }).__b3Copy = text
+    } })
   })
   await panel.locator(D.copy).click()
   const copied = await page.evaluate(() => (window as unknown as { __b3Copy: string }).__b3Copy)
@@ -334,17 +380,31 @@ export async function approvalState(page: Page, capture: Capture, state: Approva
   await sendMessage(scope, `${state === 'auto' ? 'grant tool' : 'approve one'} #${newTag()}`)
   const card = cards(scope).first()
   await expect(card).toBeVisible()
-  if (state === 'pending') return { scope, row: card }
-  if (state === 'approved') await approveWhenArmed(card)
+  if (state === 'pending')
+    return { scope, row: card }
+  if (state === 'approved') {
+    await approveWhenArmed(card)
+  }
   else if (state === 'denied-reason') {
-    await settle(card); await action(card, 'reason').click()
+    await settle(card)
+    await action(card, 'reason').click()
     await card.locator(SEL.reasonInput).fill('Use the staging record instead')
     await decideWhenArmed(card, 'send-reason')
   }
-  else if (state === 'denied') { await settle(card); await action(card, 'deny').click() }
-  else if (state === 'auto') { await settle(card); await action(card, 'approve_all').click() }
-  else if (state === 'cancelled') await scope.locator(SEL.stop).click()
-  else if (state === 'superseded') await sendMessage(scope, `steer: use a different record #${newTag()}`)
+  else if (state === 'denied') {
+    await settle(card)
+    await action(card, 'deny').click()
+  }
+  else if (state === 'auto') {
+    await settle(card)
+    await action(card, 'approve_all').click()
+  }
+  else if (state === 'cancelled') {
+    await scope.locator(SEL.stop).click()
+  }
+  else if (state === 'superseded') {
+    await sendMessageWhenReady(scope, `steer: use a different record #${newTag()}`)
+  }
   await expect(cards(scope)).toHaveCount(0, { timeout: 45_000 })
   await idle(scope)
   const decision = state === 'denied-reason' ? 'denied' : state
@@ -367,24 +427,30 @@ export class RecoveryFrames {
       this.open = resolve
     })
   }
+
   release() {
     this.open?.()
     this.gate = undefined
     this.open = undefined
   }
+
   async install(page: Page) {
     this.wire = pageWires.get(page)
-    await page.routeWebSocket(/\/api\/v1\/ws\/join/, socket => {
+    await page.routeWebSocket(/\/api\/v1\/ws\/join/, (socket) => {
       const server = socket.connectToServer()
       this.sockets.add(socket)
       socket.onMessage(message => server.send(message))
       let queue = Promise.resolve()
-      server.onMessage(message => {
+      server.onMessage((message) => {
         this.wire?.recordFrame(message.toString())
-        if (!this.deliveryDelay) { socket.send(message); return }
+        if (!this.deliveryDelay) {
+          socket.send(message)
+          return
+        }
         queue = queue.then(async () => {
           if (/"type"\s*:\s*"function_/.test(message.toString())) {
-            if (this.gate) await this.gate
+            if (this.gate)
+              await this.gate
             await new Promise(resolve => setTimeout(resolve, this.deliveryDelay))
           }
           socket.send(message)
@@ -393,18 +459,21 @@ export class RecoveryFrames {
       socket.onClose(() => this.sockets.delete(socket))
     })
   }
+
   inject(sessionId: string, messageId: string, data: Record<string, unknown>) {
     expect(this.sockets.size, 'real facade socket connected before injected recovery frame').toBeGreaterThan(0)
     const frame = JSON.stringify({ topic: `session:${sessionId}:message:${messageId}`, data: { session_id: sessionId, message_id: messageId, function_name: 'lookup_record', ...data } })
     this.wire?.recordFrame(frame)
     for (const socket of this.sockets) socket.send(frame)
   }
+
   idle(sessionId: string) {
     expect(this.sockets.size).toBeGreaterThan(0)
     const frame = JSON.stringify({ topic: `session:${sessionId}`, data: { type: 'update', session_id: sessionId, status: 'idle' } })
     this.wire?.recordFrame(frame)
     for (const socket of this.sockets) socket.send(frame)
   }
+
   revision(sessionId: string, revision: number) {
     expect(this.sockets.size).toBeGreaterThan(0)
     const frame = JSON.stringify({ topic: `session:${sessionId}`, data: { type: 'update', session_id: sessionId, details_revision: revision } })
@@ -459,22 +528,31 @@ export async function setTheme(page: Page, theme: 'light' | 'dark') {
 
 export interface Shot { state: string, group: string, width: number, theme: string, injected: boolean, file: string, problems: string[], measurements: Awaited<ReturnType<typeof measure>> }
 export async function measure(element: Locator) {
-  return element.evaluate(root => {
-    const rect = (node: Element) => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
+  return element.evaluate((root) => {
+    const rect = (node: Element) => {
+      const r = node.getBoundingClientRect()
+      return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+    }
     const parent = (node: Element): Element | null => node.parentElement ?? (node.getRootNode() instanceof ShadowRoot ? (node.getRootNode() as ShadowRoot).host : null)
     const visible = (node: Element) => {
       const box = rect(node)
-      if (!node.getClientRects().length || getComputedStyle(node).visibility === 'hidden') return false
+      if (!node.getClientRects().length || getComputedStyle(node).visibility === 'hidden')
+        return false
       for (let n = parent(node); n; n = parent(n)) {
-        const style = getComputedStyle(n), clip = rect(n)
-        if (/(hidden|clip|auto|scroll)/.test(style.overflowY) && (box.bottom <= clip.y || box.y >= clip.bottom)) return false
+        const style = getComputedStyle(n)
+        const clip = rect(n)
+        if (/hidden|clip|auto|scroll/.test(style.overflowY) && (box.bottom <= clip.y || box.y >= clip.bottom))
+          return false
       }
       return box.bottom > 0 && box.y < innerHeight
     }
     const rgba = (color: string): number[] => {
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 1
       const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-      ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1)
+      ctx.clearRect(0, 0, 1, 1)
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
       return Array.from(ctx.getImageData(0, 0, 1, 1).data).map(n => n / 255)
     }
     const over = (fg: number[], bg: number[]) => {
@@ -487,26 +565,32 @@ export async function measure(element: Locator) {
       return chain.reduce((bg, n) => over(rgba(getComputedStyle(n).backgroundColor), bg), [1, 1, 1, 1])
     }
     const luminance = (color: number[]) => color.slice(0, 3).map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0)
-    const controls = Array.from(root.querySelectorAll('.chat-tool-row__toggle,.chat-approval__details-toggle,.chat-tool-panel__copy')).filter(visible).map(node => {
+    const controls = Array.from(root.querySelectorAll('.chat-tool-row__toggle,.chat-approval__details-toggle,.chat-tool-panel__copy')).filter(visible).map((node) => {
       const bounds = rect(node)
       const clipping: string[] = []
       for (let n = parent(node); n; n = parent(n)) {
-        const style = getComputedStyle(n), box = rect(n)
-        if ((/(hidden|clip|auto|scroll)/.test(style.overflowX) && (bounds.x - 4 < box.x + n.clientLeft - 0.5 || bounds.right + 4 > box.x + n.clientLeft + n.clientWidth + 0.5))
-          || (/(hidden|clip|auto|scroll)/.test(style.overflowY) && (bounds.y - 4 < box.y + n.clientTop - 0.5 || bounds.bottom + 4 > box.y + n.clientTop + n.clientHeight + 0.5))) clipping.push(n.className.toString())
+        const style = getComputedStyle(n)
+        const box = rect(n)
+        if ((/hidden|clip|auto|scroll/.test(style.overflowX) && (bounds.x - 4 < box.x + n.clientLeft - 0.5 || bounds.right + 4 > box.x + n.clientLeft + n.clientWidth + 0.5))
+          || (/hidden|clip|auto|scroll/.test(style.overflowY) && (bounds.y - 4 < box.y + n.clientTop - 0.5 || bounds.bottom + 4 > box.y + n.clientTop + n.clientHeight + 0.5))) {
+          clipping.push(n.className.toString())
+        }
       }
       return { class: node.className, bounds, clipped: clipping.length > 0, clipping }
     })
-    const contrasts = Array.from(root.querySelectorAll('.chat-tool-row__name,.chat-tool-row__note,.chat-tool-row__timer,.chat-tool-row__auto-text,.chat-tool-panel__duration,.chat-tool-panel__hidden-note,.chat-tool-panel__masked-note,.chat-tool-panel__cut-note,.chat-tool-panel__decision,.chat-tool-panel__value,.chat-tool-panel__heading,.chat-approval-key')).filter(visible).map(node => {
-      const bg = background(node), fg = over(rgba(getComputedStyle(node).color), bg)
-      const a = luminance(fg), b = luminance(bg)
+    const contrasts = Array.from(root.querySelectorAll('.chat-tool-row__name,.chat-tool-row__note,.chat-tool-row__timer,.chat-tool-row__auto-text,.chat-tool-panel__duration,.chat-tool-panel__hidden-note,.chat-tool-panel__masked-note,.chat-tool-panel__cut-note,.chat-tool-panel__decision,.chat-tool-panel__value,.chat-tool-panel__heading,.chat-approval-key')).filter(visible).map((node) => {
+      const bg = background(node)
+      const fg = over(rgba(getComputedStyle(node).color), bg)
+      const a = luminance(fg)
+      const b = luminance(bg)
       return { class: node.className, text: node.textContent?.trim(), ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), color: getComputedStyle(node).color, background: bg }
     })
     const overlaps: string[] = []
     for (const line of root.querySelectorAll('.chat-tool-row__line,.chat-tool-panel__actions')) {
       const children = Array.from(line.children).filter(visible)
-      children.forEach((a, i) => children.slice(i + 1).forEach(b => {
-        const x = rect(a), y = rect(b)
+      children.forEach((a, i) => children.slice(i + 1).forEach((b) => {
+        const x = rect(a)
+        const y = rect(b)
         if (Math.min(x.right, y.right) - Math.max(x.x, y.x) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.y, y.y) > 1)
           overlaps.push(`${a.className} / ${b.className}`)
       }))
@@ -518,7 +602,8 @@ export async function measure(element: Locator) {
 export async function shot(page: Page, info: TestInfo, shots: Shot[], state: string, group: string, width: number, theme: string, element: Locator, injected = false, capture?: Capture) {
   await mkdir(info.outputPath('visual'), { recursive: true })
   await element.scrollIntoViewIfNeeded()
-  if (await element.locator(D.icon).count()) await expect(element.locator(`${D.icon} svg`).first()).toBeVisible()
+  if (await element.locator(D.icon).count())
+    await expect(element.locator(`${D.icon} svg`).first()).toBeVisible()
   await element.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   const file = `${state}-${width}-${theme}.png`
   const measurements = await measure(element)

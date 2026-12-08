@@ -190,7 +190,8 @@ export async function openToolApprovalChat(page: Page, capture: Capture, registr
       const api = await wippy.instance()
       const response = await api.api.get('/api/v1/agents/list')
       const agent = response.data.agents.find(item => item.title === 'Tool Approval All Strict Fixture')
-      if (!agent?.start_token) throw new Error('All Strict Fixture is not registered; restart the Demo with the new Session')
+      if (!agent?.start_token)
+        throw new Error('All Strict Fixture is not registered; restart the Demo with the new Session')
       const host = await wippy.host()
       host.startChat(agent.start_token, { sidebar: false })
     })
@@ -211,6 +212,16 @@ export async function sendMessage(scope: Scope, text: string) {
   const textarea = scope.locator(SEL.textarea)
   await textarea.fill(text)
   await textarea.press('Enter')
+}
+
+/** Waits for the Host submitMessage() isSending guard before sending and confirming the user message. */
+export async function sendMessageWhenReady(scope: Scope, text: string) {
+  const textarea = scope.locator(SEL.textarea)
+  await textarea.fill(text)
+  await expect(scope.getByRole('button', { name: 'Send message', exact: true })).toHaveAttribute('aria-disabled', 'false')
+  await textarea.press('Enter')
+  await expect(textarea).toHaveValue('')
+  await expect(scope.locator('.chat-message--user').getByText(text, { exact: true })).toBeVisible()
 }
 
 /** The ID of the session a page shows, from its `/chat/:id` route. Waits for the route. */
