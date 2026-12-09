@@ -317,6 +317,22 @@ export async function expand(row: Locator, key?: 'Enter' | 'Space') {
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   const id = await toggle.getAttribute('aria-controls')
   expect(id).toBeTruthy()
+  const label = await toggle.getAttribute('aria-label')
+  // Count the click events that have this toggle in their path, in the capture
+  // phase of its window. The window gets an event before the toggle and its
+  // parents do, so a click that a parent stops still counts. The toggle is in an
+  // open shadow root, so the path contains it. One listener per toggle element.
+  await toggle.evaluate((element) => {
+    const counted = element as HTMLElement & { __expandClicks?: number, __expandListening?: boolean }
+    counted.__expandClicks = 0
+    if (counted.__expandListening)
+      return
+    counted.__expandListening = true
+    window.addEventListener('click', (event) => {
+      if (event.composedPath().includes(element))
+        counted.__expandClicks = (counted.__expandClicks ?? 0) + 1
+    }, { capture: true })
+  })
   if (key) {
     await toggle.focus()
     await toggle.press(key)
@@ -324,7 +340,30 @@ export async function expand(row: Locator, key?: 'Enter' | 'Space') {
   else {
     await toggle.click()
   }
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  try {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  }
+  catch (error) {
+    // On 2026-12-09 one Firefox click left a toggle closed, and the same test
+    // then passed 3 of 3. When the row moves between mouse down and mouse up,
+    // the browser sends the click to a shared parent and never to the toggle.
+    // Click once more only when no click with this toggle in its path reached
+    // the window. A click that reached the toggle, or that a parent stopped,
+    // still fails, and so does a replaced or removed toggle (no count).
+    const clicks = await toggle.evaluate(element => (element as HTMLElement & { __expandClicks?: number }).__expandClicks, undefined, { timeout: 1_000 }).catch(() => undefined)
+    const seen = clicks === undefined ? 'the click count could not be read (toggle replaced or removed)' : `${clicks} click event(s) were sent to the toggle`
+    if (key || clicks !== 0) {
+      // The list reporter prints test output but not annotations, so log it too.
+      const note = `"${label}" stayed closed after ${key ?? 'a click'}; ${seen}`
+      base.info().annotations.push({ type: 'expand-closed', description: note })
+      console.warn(`expand: ${note}`)
+      throw error
+    }
+    base.info().annotations.push({ type: 'expand-retry', description: `"${label}": no click event reached the toggle; clicked once more` })
+    console.warn(`expand: no click event reached "${label}"; clicking once more`)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  }
   await expect(row.locator(D.panel)).toHaveAttribute('id', id!)
   await expect(row.locator(D.panel)).toBeVisible()
 }
