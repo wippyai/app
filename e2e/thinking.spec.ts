@@ -145,23 +145,27 @@ test('thinking-only step: invalidated live response has no stored assistant row'
   const scope = await openThinkingChat(page, capture, wire)
   const sessionId = await sessionIdOf(page)
   const sent = wire.frames.length
-  await sendMessage(scope, `think only #${newTag()}`)
+  const text = `think only #${newTag()}`
+  await sendMessage(scope, text)
+  const own = () => wire.sessionFrames(sessionId).filter(frame => wire.frames.indexOf(frame) >= sent)
   if (CELL === 'off') {
     // With thinking off the Session drops the step's thinking, so it never
     // announces the step: no response_started, and nothing to invalidate.
     await expect.poll(() => {
-      const states = wire.frames.slice(sent).map(frame => frame.data?.type === 'update' ? frame.data.status : undefined)
+      const states = own().map(frame => frame.data?.type === 'update' ? frame.data.status : undefined)
       return states.includes('running') && states.lastIndexOf('idle') > states.indexOf('running')
     }).toBe(true)
-    const kinds = wire.frames.slice(sent).map(frame => frame.data?.type)
+    const kinds = own().map(frame => frame.data?.type)
     expect(kinds).not.toContain('response_started')
     expect(kinds).not.toContain('invalidate')
   }
   else {
-    await expect.poll(() => wire.frames.some(frame => frame.data?.type === 'invalidate')).toBe(true)
+    await expect.poll(() => own().some(frame => frame.data?.type === 'invalidate')).toBe(true)
   }
   await idle(scope)
   const rows = await history(page)
+  // The turn ran for this message in this session.
+  expect(rows.filter(row => row.type === 'user').map(row => row.data)).toContain(text)
   expect(rows.filter(row => row.type === 'assistant')).toEqual([])
   assertStream(wire, sessionId, rows)
   await expect(scope.locator(T.box)).toHaveCount(0)

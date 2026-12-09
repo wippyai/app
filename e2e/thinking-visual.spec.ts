@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test'
 import { setTheme } from './helpers/call-details'
-import { AGENT, assertStoredBox, boxFor, CELL, expandThinking, expect, gate, idle, newTag, openThinkingChat, runPhrase, SEL, sendMessage, SETTINGS, T, test } from './helpers/thinking'
+import { AGENT, assertStoredBox, boxFor, CELL, expandThinking, expect, gate, idle, newTag, openThinkingChat, runPhrase, SEL, sendMessage, sessionIdOf, SETTINGS, T, test } from './helpers/thinking'
 
 gate()
 test.describe.configure({ timeout: 600_000 })
@@ -83,20 +83,21 @@ for (const theme of ['light', 'dark'] as const) {
       finally { wire.releaseTerminal() }
       await idle(scope)
       scope = await openThinkingChat(page, capture, wire)
-      const invalidations = wire.frames.filter(frame => frame.data?.type === 'invalidate').length
+      const sessionId = await sessionIdOf(page)
       const sent = wire.frames.length
       await sendMessage(scope, `think only #${newTag()}`)
+      const own = () => wire.sessionFrames(sessionId).filter(frame => wire.frames.indexOf(frame) >= sent)
       if (CELL === 'off') {
         // With thinking off the Session never announces a thinking-only step, so
         // there is nothing to invalidate. Wait for the turn to end instead.
         await expect.poll(() => {
-          const states = wire.frames.slice(sent).map(frame => frame.data?.type === 'update' ? frame.data.status : undefined)
+          const states = own().map(frame => frame.data?.type === 'update' ? frame.data.status : undefined)
           return states.includes('running') && states.lastIndexOf('idle') > states.indexOf('running')
         }).toBe(true)
-        expect(wire.frames.slice(sent).map(frame => frame.data?.type)).not.toContain('response_started')
+        expect(own().map(frame => frame.data?.type)).not.toContain('response_started')
       }
       else {
-        await expect.poll(() => wire.frames.filter(frame => frame.data?.type === 'invalidate').length).toBeGreaterThan(invalidations)
+        await expect.poll(() => own().some(frame => frame.data?.type === 'invalidate')).toBe(true)
       }
       await idle(scope)
       await expect(scope.locator(T.box)).toHaveCount(0)

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import type { Scope } from './helpers/tool-approval'
-import { DetailsWire, idle, sessionRead } from './helpers/call-details'
+import { DetailsWire, idle, sessionRead, settleBeforeReload } from './helpers/call-details'
 import { Capture, expect, recordSentFrames, test } from './helpers/capture'
 import { loginAsAdmin, pageIframeSelector } from './helpers/login'
 import {
@@ -65,8 +65,10 @@ async function expectDecided(row: Locator, decision = 'approved', label = 'Appro
   await expect(row).toHaveAttribute('data-decision', decision, { timeout })
   await expect(row.locator(SEL.rowIcon)).toHaveAttribute('aria-label', label, { timeout })
   await expect(row.locator(SEL.rowName)).not.toBeEmpty()
-  if (note) await expect(row.locator(SEL.rowNote)).toHaveText(note)
-  else await expect(row.locator(SEL.rowNote)).toHaveCount(0)
+  if (note)
+    await expect(row.locator(SEL.rowNote)).toHaveText(note)
+  else
+    await expect(row.locator(SEL.rowNote)).toHaveCount(0)
 }
 
 /** Time, decision actor and scope are available only after opening Details. */
@@ -78,7 +80,8 @@ async function expectDecisionPanel(row: Locator, text: string | RegExp = withTim
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(row.locator(SEL.decidedDecision)).toBeVisible()
   await expect(row.locator(SEL.decidedDecision)).toHaveText(text)
-  if (scope) await expect(row.locator(SEL.rowPanel)).toContainText(scope)
+  if (scope)
+    await expect(row.locator(SEL.rowPanel)).toContainText(scope)
 }
 
 /** Check the DOM, every captured frame and both REST projections for private names. */
@@ -89,7 +92,8 @@ async function expectPrivateInvisible(page: Page, scope: Scope, wire: DetailsWir
   expect(wire.frames.length, 'the wire capture saw incoming frames').toBeGreaterThan(0)
   for (const endpoint of ['messages', 'get'])
     expect(wire.bodies.some(item => item.url.endsWith(`/${endpoint}`)), `captured REST ${endpoint}`).toBe(true)
-  const dom = await scope.locator('body').innerText()
+  // textContent includes hidden text, so a private name in a hidden node also fails.
+  const dom = await scope.locator('body').textContent() ?? ''
   for (const name of [...names, 'private_approval_config_invalid']) {
     expect(dom, `no private name ${name} in the chat`).not.toContain(name)
     await expect(scope.locator(`${SEL.card}, .chat-tool-row, ${SEL.grants}`).filter({ hasText: name })).toHaveCount(0)
@@ -311,6 +315,7 @@ test.describe('Tool approval, current cell', () => {
     const sessionId = await sessionIdOf(page)
     const before = await expectRows(page, sessionId, 'the call row is stored', rows => rows.length === 1)
 
+    await settleBeforeReload(capture)
     await page.reload()
 
     const card = cardFor(scope, record)
@@ -461,12 +466,13 @@ test.describe('Tool approval, current cell', () => {
       await idle(scope)
       await expect(cards(scope)).toHaveCount(0)
       await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
-      if (mode === 'marked') await expect(decidedLines(scope)).toHaveCount(0)
+      if (mode === 'marked')
+        await expect(decidedLines(scope)).toHaveCount(0)
       const rows = await expectRows(page, await sessionIdOf(page), 'only the successful public call is projected', current =>
         current.length === 1 && ranRows(current, 'lookup_record').length === 1)
       expect(rows[0].metadata?.approval?.state).toBe(mode === 'marked' ? undefined : 'approved')
       await expectPrivateInvisible(page, scope, wire, privateNames)
-      await capture.settled()
+      await settleBeforeReload(capture)
       await page.reload()
       await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
       await expectPrivateInvisible(page, scope, wire, privateNames)
@@ -497,7 +503,7 @@ test.describe('Tool approval, current cell', () => {
       current.length === 1 && ranRows(current, 'lookup_record').length === 1)
     expect(rows[0].metadata?.status).toBe('success')
     await expectPrivateInvisible(page, scope, wire, privateNames)
-    await capture.settled()
+    await settleBeforeReload(capture)
     await page.reload()
     await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
     await expectPrivateInvisible(page, scope, wire, privateNames)

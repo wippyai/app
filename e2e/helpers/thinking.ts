@@ -131,6 +131,11 @@ export class ThinkingWire {
     return this.frames.filter(frame => frame.data?.type === 'thinking' && frame.data.session_id === sessionId).map(frame => frame.data as unknown as ThinkingChunk)
   }
 
+  /** Frames on this session's topics: `session:<id>` and its `session:<id>:...` sub-topics. */
+  sessionFrames(sessionId: string) {
+    return this.frames.filter(frame => frame.topic === `session:${sessionId}` || frame.topic?.startsWith(`session:${sessionId}:`) === true)
+  }
+
   revision(sessionId: string, revision: number) {
     expect(this.sockets.size, 'a real facade socket is connected').toBeGreaterThan(0)
     for (const socket of this.sockets)
