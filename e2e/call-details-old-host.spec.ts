@@ -6,7 +6,7 @@ gate('old-host')
 
 // Same exact top-document login stylesheet exemption as tool-approval-old-host.
 const LOGIN_PAGE_PINS = new Set(['src/app/api/login.jet', 'static/login.html'].flatMap(file =>
-  Array.from(readFileSync(resolve(__dirname, '..', file), 'utf8').matchAll(/href="(https:\/\/web-host\.wippy\.ai\/webcomponents-1\.0\.\d+\/[^\"]+)"/g), match => match[1])))
+  Array.from(readFileSync(resolve(__dirname, '..', file), 'utf8').matchAll(/href="(https:\/\/web-host\.wippy\.ai\/webcomponents-1\.0\.\d+\/[^"]+)"/g), match => match[1])))
 
 test('C9-02 Host 1.0.72: below-full View all arguments shows no arguments or error', async ({ page, capture }) => {
   const versions = new Set<string>()
@@ -51,11 +51,14 @@ test('Host 1.0.72 only: legacy badges, approval cards, masked arguments and no p
   expect(LOGIN_PAGE_PINS.size).toBeGreaterThan(0)
   const versions = new Set<string>()
   const localBundles: string[] = []
-  page.on('request', request => {
-    if (request.frame() === page.mainFrame() && LOGIN_PAGE_PINS.has(request.url())) return
+  page.on('request', (request) => {
+    if (request.frame() === page.mainFrame() && LOGIN_PAGE_PINS.has(request.url()))
+      return
     const match = request.url().match(/web-host\.wippy\.ai\/webcomponents-(1\.0\.\d+)/)
-    if (match) versions.add(match[1])
-    if (/^https?:\/\/(localhost|127\.0\.0\.1):5173\//.test(request.url())) localBundles.push(request.url())
+    if (match)
+      versions.add(match[1])
+    if (/^https?:\/\/(?:localhost|127\.0\.0\.1):5173\//.test(request.url()))
+      localBundles.push(request.url())
   })
   const scope = await openDetailsChat(page, capture, AGENTS.standard)
   await expect.poll(() => Array.from(versions)).toEqual(['1.0.72'])
