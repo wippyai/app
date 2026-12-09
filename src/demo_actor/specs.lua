@@ -149,8 +149,8 @@ function M.app_activity()
                     { "sessions", "208px" },
                     { "messages", "208px" },
                     { "sessions_by_month", "388px" },
-                    { "message_types", "340px" },
-                    { "run", "340px" },
+                    { "message_types", "376px" },
+                    { "run", "524px" },
                     { "users", "340px" }
                 ),
                 lg = {
@@ -168,8 +168,8 @@ function M.app_activity()
                                 panel("sessions_by_month", "67%"),
                             },
                         },
-                        row("340px", { "message_types", "60%" }, { "users", "40%" }),
-                        row("340px", { "run", "100%" }),
+                        row("376px", { "message_types", "60%" }, { "users", "40%" }),
+                        row("464px", { "run", "100%" }),
                     },
                 },
             },
