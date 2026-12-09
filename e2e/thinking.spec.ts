@@ -288,8 +288,10 @@ test('answer copy, conversation copy, edited draft and next send exclude thinkin
   // Find the answer by its text: without a turn-end thinking read (the off cell)
   // the live row keeps its response ID until a reload.
   await scope.locator('.chat-message', { hasText: row.data! }).locator('.chat-message__time').click()
-  const copies = await page.evaluate(() => (window as unknown as { __thinkingCopies: string[] }).__thinkingCopies)
-  expect(copies.length).toBeGreaterThan(0)
+  // The intercepted write records its text after it reads each clipboard item.
+  const readCopies = () => page.evaluate(() => (window as unknown as { __thinkingCopies: string[] }).__thinkingCopies)
+  await expect.poll(async () => (await readCopies()).length).toBeGreaterThan(0)
+  const copies = await readCopies()
   expect(copies.join('\n')).toContain(row.data!)
   expect(copies.join('\n')).not.toContain('P2 text')
   const input = scope.locator(SEL.textarea)
