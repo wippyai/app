@@ -421,7 +421,14 @@ local function main()
             local spans = {}
             for id, dimensions in pairs(slots) do
                 local tile = s.tiles[id]
-                local size = claims.size_for(claims.find(scan, tile.type).descriptor, tile.options)
+                -- At or above the 364 px board minimum, pass the slot width and board width, as the
+                -- core publish check does. Without them the claim uses the 112 px hero cap, which
+                -- the tablet board never draws. Below the minimum the board is not drawn, so the
+                -- plain claim keeps the taller allocation honest.
+                local descriptor = claims.find(scan, tile.type).descriptor
+                local size = width >= s.layout.breakpoints.sm
+                    and claims.size_for(descriptor, tile.options, tile.fields, nil, dimensions.width - 44, width)
+                    or claims.size_for(descriptor, tile.options)
                 assert(dimensions.width - 44 >= size.width.min, key .. "/" .. id .. " width below claim")
                 assert(dimensions.height - 68 >= size.height.min, key .. "/" .. id .. " height below claim")
                 spans[#spans + 1] = id .. "=" .. dimensions.width .. "x" .. dimensions.height
