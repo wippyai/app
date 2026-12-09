@@ -94,7 +94,9 @@ for (const theme of ['light', 'dark'] as const) {
           const states = own().map(frame => frame.data?.type === 'update' ? frame.data.status : undefined)
           return states.includes('running') && states.lastIndexOf('idle') > states.indexOf('running')
         }).toBe(true)
-        expect(own().map(frame => frame.data?.type)).not.toContain('response_started')
+        const kinds = own().map(frame => frame.data?.type)
+        expect(kinds).not.toContain('response_started')
+        expect(kinds).not.toContain('invalidate')
       }
       else {
         await expect.poll(() => own().some(frame => frame.data?.type === 'invalidate')).toBe(true)

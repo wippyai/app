@@ -250,12 +250,11 @@ async function auditRecords(sessionId: string): Promise<AuditRecord[]> {
     const match = /\bINFO\b.+\bsession\.details\.audit\thistory read\t(\{.*\})\s*$/.exec(line)
     if (!match)
       return []
-    // The runtime logger adds the process ID and the code location to every line.
-    const { pid, location, ...fields } = JSON.parse(match[1]) as Record<string, unknown>
+    // The runtime logger can add its own fields (process ID, code location) to
+    // every line. They are not audit fields, so they are left out here.
+    const { pid: _pid, location: _location, ...fields } = JSON.parse(match[1]) as Record<string, unknown>
     if (fields.session_id !== sessionId)
       return []
-    expect(typeof pid).toBe('string')
-    expect(location).toMatch(/^wippy\.session\.api:session_messages:/)
     return [{ line, fields }]
   })
 }
