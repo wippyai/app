@@ -85,7 +85,10 @@ async function waitForApprovalReply(page: Page, sent: { session_id: string, pers
     await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)).session?.status, {
       message: 'the stop denial ended the turn and the session is idle',
     }).toBe('idle')
-    await expect(await findVisible(page, root => root.locator('.chat-approval-decided[data-decision="denied"]'), 'denied public tool row')).toBeVisible()
+    // Hosts 1.0.72 and 1.0.73 render the decided row without `data-decision`; they show its text.
+    await expect(await findVisible(page, root => cell === 'current'
+      ? root.locator('.chat-approval-decided[data-decision="denied"]')
+      : root.locator('.chat-approval-decided').filter({ hasText: /Denied|Not run/ }), 'denied public tool row')).toBeVisible()
     const replies = sessionTurnMessages(await sessionMessages(page, sent.session_id), sent.persistedMessageId)
       .filter(row => typeof row.data === 'string' && row.data !== '')
     expect(replies.map(row => row.data), 'a stop denial adds no assistant reply after the call').toEqual([])

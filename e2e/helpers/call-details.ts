@@ -189,6 +189,7 @@ export async function openDetailsChat(page: Page, capture: Capture, agent: strin
       const host = await wippy.host()
       host.startChat(agent.start_token, { sidebar: false })
     })
+    // The demo page and the chat route load slower in Firefox; use the same wait as openToolApprovalChat.
     await expect(page.locator(SEL.textarea)).toBeVisible({ timeout: 15_000 })
   }
   else {
