@@ -20,6 +20,7 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     expect(id, 'approval has a stored message ID').toBeTruthy()
     const decision = state === 'denied-reason' ? 'denied' : state
     const stepNumber = state === 'auto' ? 2 : 1
+    const replyText = `Thinking approval request ${stepNumber} ${tag}.`
     const thinkingText = `P2 approval step ${stepNumber} first ${tag}. P2 approval step ${stepNumber} last ${tag}.`
     const before = await history(page)
     const callIndex = before.findIndex(item => item.message_id === id)
@@ -30,7 +31,7 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     // The Session stores an auto-approved call as approved by a grant. The Host shows it as "auto".
     expect(call.metadata.approval).toMatchObject(state === 'auto' ? { state: 'approved', decided_via: 'grant' } : { state: decision })
     expect(step.type).toBe('assistant')
-    expect(step.data).toBe(`Thinking approval request ${stepNumber} ${tag}.`)
+    expect(step.data).toBe(replyText)
     expect(step.metadata.reasoning?.kind).toBe('text')
 
     async function checkApproval(target: Locator) {
@@ -64,12 +65,15 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
         await expect(target.locator('.chat-tool-row__auto-text')).toHaveText('Auto-approved')
     }
 
-    async function checkThinking(rows: ThinkingRow[], target: Locator) {
+    async function checkThinking(rows: ThinkingRow[], target: Locator, stored: boolean) {
       const index = rows.findIndex(item => item.message_id === id)
       expect(index).toBeGreaterThan(0)
       expect(rows[index - 1].message_id, 'thinking and approval remain in the same reply').toBe(step.message_id)
       const restoredStep = rows[index - 1]
-      await expect(scope.locator(`.chat-message[data-message-id="${step.message_id}"]`)).toBeVisible()
+      // A live reply keeps its live ID until the next history read gives it the stored one,
+      // so before the reload the reply is found by its text.
+      const reply = stored ? scope.locator(`.chat-message[data-message-id="${step.message_id}"]`) : scope.locator('.chat-message', { hasText: replyText })
+      await expect(reply).toBeVisible()
       if (CELL === 'off') {
         // Include hidden text and open shadow roots, not only visible text.
         for (const frame of page.frames()) {
@@ -105,7 +109,7 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     }
 
     await checkApproval(row)
-    await checkThinking(before, row)
+    await checkThinking(before, row, false)
     const summary = state === 'pending' ? await row.locator('.chat-approval__summary').textContent() : null
     const iconSelector = state === 'pending' ? 'svg.chat-approval__icon' : `${D.icon} svg`
     const icon = await row.locator(iconSelector).innerHTML()
@@ -121,6 +125,6 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     const restoredCall = after.find(item => item.message_id === id)
     expect(restoredCall?.metadata.approval).toEqual(call.metadata.approval)
     expect(after.find(item => item.message_id === step.message_id)).toEqual(step)
-    await checkThinking(after, restored)
+    await checkThinking(after, restored, true)
   })
 }
