@@ -22,9 +22,12 @@ export const ISOLATED_WORKFLOW_PAGE_ERRORS: readonly RegExp[] = [
   // the isolated frame against the page that holds the chat: the chat route, or the
   // Attention tracer page of the availability suite.
   /console error: Failed to fetch dataflow data: TypeError: (?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)[\s\S]* \(at (?:about:srcdoc|https?:\/\/[^/\s]+\/(?:chat\/[^/\s]+|home\/attention-tracer))\)$/,
-  // WebKit words the same refusal as below. Its CORS line has no source; "Origin null"
-  // names the isolated page, the only opaque-origin frame of this run.
-  /console error: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+$/,
+  // WebKit words the same refusal as below. Its CORS line has no source and no URL; "Origin
+  // null" names the isolated page, the only opaque-origin frame of this run. The status codes
+  // are the server's answers to the two refused requests: 204 for the preflight of the nodes
+  // read and 200 for the component list (Firefox reports the same codes). Any other code
+  // still fails the test.
+  /console error: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: (?:200|204)$/,
   new RegExp(String.raw`console error: Failed to load resource: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+ \(at ${isolatedApiUrl}\)$`),
   new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+\) in frame about:srcdoc$`),
   new RegExp(String.raw`page error: ${isolatedApiUrl} due to access control checks\.$`),
