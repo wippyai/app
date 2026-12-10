@@ -420,16 +420,28 @@ test('U71-03 tag header, preview and opened text start at the same inline edge',
 // The part of an element that is on screen, in page coordinates: its box, cut by
 // every clipping ancestor (shadow hosts included) and by the viewport of its own
 // document. Page coordinates come from the offset between boundingBox() and the
-// element's own client rectangle.
+// element's own client rectangle. A `position: fixed` box (the dialog mask) is not
+// cut by its ancestors until one of them is its containing block (transform,
+// perspective, filter or layout or paint containment). `container-type` does not
+// make one, so the dialog inside a size-container tool group still escapes it.
 async function visibleRect(element: ElementHandle<Node>) {
   const local = await element.evaluate((node) => {
     const target = node as Element
     const box = target.getBoundingClientRect()
     let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom]
     const up = (item: Element): Element | null => item.parentElement ?? ((item.getRootNode() as ShadowRoot).host ?? null)
+    const holdsFixed = (style: CSSStyleDeclaration) => style.transform !== 'none' || style.perspective !== 'none'
+      || style.filter !== 'none' || (style.backdropFilter ?? 'none') !== 'none' || /paint|layout|strict|content/.test(style.contain)
+      || /transform|perspective|filter/.test(style.willChange)
+    let fixed = getComputedStyle(target).position === 'fixed'
     for (let item = up(target); item; item = up(item)) {
       const style = getComputedStyle(item)
-      if (style.overflowX === 'visible' && style.overflowY === 'visible')
+      const escaped = fixed && !holdsFixed(style)
+      if (fixed && !escaped)
+        fixed = false
+      if (style.position === 'fixed')
+        fixed = true
+      if (escaped || (style.overflowX === 'visible' && style.overflowY === 'visible'))
         continue
       const clip = item.getBoundingClientRect()
       left = Math.max(left, clip.left)
@@ -542,11 +554,10 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     const id = await row.getAttribute('data-message-id')
     await dialogRoom(page, row, 'Host chat', viewport.width > 600)
     // The same session in an app-owned <wippy-chat>, where the dialog is in a shadow root.
-    // Limit: at 390 px the Demo Components page keeps the Host side menu open beside the
-    // page, so the embedded chat gets no message area. That case is measured at 1280 px only.
-    if (viewport.width < 600)
-      return
+    // At 390 px the Demo sidebar starts collapsed, so the embedded chat keeps a message area.
     const chat = await openWebChat(page, capture, await sessionIdOf(page))
+    const list = await chat.locator('.chat-message-list').boundingBox()
+    expect(list?.width ?? 0, 'the embedded message list keeps more than half of the page width').toBeGreaterThan(viewport.width / 2)
     const embedded = chat.locator(`${D.row}[data-message-id="${id}"]`)
     await expect(embedded).toBeVisible()
     await dialogRoom(page, embedded, '<wippy-chat>', viewport.width > 600)

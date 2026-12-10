@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import Button from 'primevue/button'
@@ -12,7 +12,15 @@ const api = useApi()
 const host = useHost()
 const instance = useWippy()
 
-const collapsed = ref(false)
+// A frame narrower than 768 px starts with the sidebar collapsed, so the page keeps its width.
+// The logo still opens and closes it.
+const narrowFrame = window.matchMedia('(max-width: 767px)')
+const collapsed = ref(narrowFrame.matches)
+function followFrameWidth(event: MediaQueryListEvent) {
+  collapsed.value = event.matches
+}
+narrowFrame.addEventListener('change', followFrameWidth)
+onUnmounted(() => narrowFrame.removeEventListener('change', followFrameWidth))
 const logoUrl = '/app/wippy-logo.svg'
 
 function toggleSidebar() {
