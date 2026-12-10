@@ -27,7 +27,8 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     const call = before[callIndex]
     const step = before[callIndex - 1]
     expect(call.type).toBe('function')
-    expect(call.metadata.approval).toMatchObject({ state: decision })
+    // The Session stores an auto-approved call as approved by a grant. The Host shows it as "auto".
+    expect(call.metadata.approval).toMatchObject(state === 'auto' ? { state: 'approved', decided_via: 'grant' } : { state: decision })
     expect(step.type).toBe('assistant')
     expect(step.data).toBe(`Thinking approval request ${stepNumber} ${tag}.`)
     expect(step.metadata.reasoning?.kind).toBe('text')
@@ -37,10 +38,11 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
         await expect(target).toHaveAttribute('data-state', 'pending')
         await expect(target).toHaveAttribute('data-phase', 'ready')
         await expect(target.locator('.chat-approval__title')).toContainText(/\S/)
-        const icon = target.locator('.chat-approval__icon')
-        await expect(icon.locator('svg')).toBeVisible()
+        // The Iconify component puts the class on the svg element itself.
+        const icon = target.locator('svg.chat-approval__icon')
+        await expect(icon).toBeVisible()
         // The Iconify component name is available only in development builds.
-        const glyph = await icon.locator('svg').evaluate((element) => {
+        const glyph = await icon.evaluate((element) => {
           interface Instance { props?: { icon?: unknown }, parent?: Instance }
           let instance = (element as unknown as { __vueParentComponent?: Instance }).__vueParentComponent
           while (instance) {
@@ -105,7 +107,7 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     await checkApproval(row)
     await checkThinking(before, row)
     const summary = state === 'pending' ? await row.locator('.chat-approval__summary').textContent() : null
-    const iconSelector = state === 'pending' ? '.chat-approval__icon svg' : `${D.icon} svg`
+    const iconSelector = state === 'pending' ? 'svg.chat-approval__icon' : `${D.icon} svg`
     const icon = await row.locator(iconSelector).innerHTML()
     await settleBeforeReload(capture)
     await page.reload()
