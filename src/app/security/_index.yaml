@@ -229,3 +229,20 @@ entries:
       resources: '*'
       actions: '*'
       effect: allow
+
+  # Spec 4.2 example for the Session viewer check (details_viewer_check=true):
+  # members of app.security:user never read thinking. The Session calls this
+  # action only while the check is on, so it changes nothing when it is off.
+  - name: user.hide_thinking
+    kind: security.policy
+    groups:
+      - app.security:user
+    policy:
+      resources: '*'
+      actions:
+        - session.details.read
+      conditions:
+        - field: meta.part
+          operator: eq
+          value: thinking
+      effect: deny

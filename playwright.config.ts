@@ -1,5 +1,6 @@
-import 'dotenv/config'
+import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
+import 'dotenv/config'
 
 /**
  * Playwright config for the app-template e2e suite.
@@ -35,6 +36,7 @@ export default defineConfig({
     '**/attention-restart-*.spec.ts',
     '**/attention-availability*.spec.ts',
     '**/tool-approval-upgrade-*.spec.ts',
+    '**/thinking*.spec.ts',
   ],
   fullyParallel: false, // Wippy session is stateful; serialize for now.
   forbidOnly: !!process.env.CI,

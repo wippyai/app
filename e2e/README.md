@@ -263,20 +263,22 @@ They never open the Host dev server on `:5173` directly.
 
 Basic tool approval is released in `wippy/session` 0.7.3 and Web Host 1.0.72.
 Private tools and call details are released in Session 0.8.0, `wippy/agent`
-0.5.17 and Web Host 1.0.74. The default lock pins Session 0.8.0, agent 0.5.17
-and facade 0.6.57, which loads Web Host 1.0.74. A workspace replacement is
-needed only to test a Session or agent that is not published yet.
+0.5.17 and Web Host 1.0.74. Provider thinking and the viewer check are released
+in Session 0.9.0, `wippy/agent` 0.5.18, `wippy/llm` 0.5.31 and Web Host 1.0.75.
+The default lock pins Session 0.9.0, agent 0.5.18, llm 0.5.31 and facade
+0.6.57, which loads Web Host 1.0.74. A workspace replacement is needed only to
+test a Session or agent that is not published yet.
 
-The current cell uses published Session 0.8.0, agent 0.5.17 and facade 0.6.57
-from `wippy.lock`. The facade loads Web Host 1.0.74. Set `SESSION_SHOW_TOOL_DETAILS=full`
-in the runtime environment. The cell check requires `tool_approval: 1`,
+The current cell uses published Session 0.9.0, agent 0.5.18 and facade 0.6.57
+from `wippy.lock`. The facade loads Web Host 1.0.74. Launch with
+`-o wippy.session:session_show_tool_details:default=full`. The cell check requires `tool_approval: 1`,
 `call_details: 1` and `session_show_tool_details: full`. Run cells one at a
 time, because they share one port and one database.
 
 | Cell | Runtime | Host | Playwright environment | Scenarios |
 |---|---|---|---|---|
-| `current` | Session 0.8.0 from `wippy.lock`, or an unpublished Session by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); runtime `SESSION_SHOW_TOOL_DETAILS=full` | Host 1.0.74 from the facade default, or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
-| `old-host` | The same Session; runtime `SESSION_SHOW_TOOL_DETAILS=full` | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
+| `current` | Session 0.9.0 from `wippy.lock`, or an unpublished Session by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); package parameter `session_show_tool_details=full` | Host 1.0.74 from the facade default, or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
+| `old-host` | The same Session; package parameter `session_show_tool_details=full` | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
 | `old-session` | The published `wippy/session` 0.7.0, the last Session without approval, with no workspace replacement: set its `version` in `wippy.lock` to `0.7.0` and run `wippy install --refresh wippy/session` before the launch | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
 Launch a cell from this repository, then run its specs from another shell. The
@@ -284,15 +286,16 @@ Launch a cell from this repository, then run its specs from another shell. The
 
 ```powershell
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
-$env:SESSION_SHOW_TOOL_DETAILS = 'full'
+$env:WIPPY_OVERRIDES = 'wippy.session:session_show_tool_details:default=full'
 Remove-Item Env:FACADE_URL, Env:WIPPY_CONFIG -ErrorAction SilentlyContinue
 make.bat run-dev
 ```
 
-The example uses the published modules and the facade's default Host. To test
-an unpublished Session or agent, set `WIPPY_CONFIG` to a workspace file that
-replaces that module before the launch. To test an unpublished Host, set
-`FACADE_URL=http://localhost:5173` and start its dev server.
+`run-dev` passes each `;`-separated entry of `WIPPY_OVERRIDES` to Wippy as an
+`-o` argument. The example uses the published modules and the facade's default
+Host. To test an unpublished Session or agent, set `WIPPY_CONFIG` to a workspace
+file that replaces that module before the launch. To test an unpublished Host,
+set `FACADE_URL=http://localhost:5173` and start its dev server.
 
 ```powershell
 $env:WIPPY_URL = '<the app origin that run-dev printed>'
@@ -301,12 +304,15 @@ $env:TOOL_APPROVAL_CELL = 'current'
 pnpm test:e2e:tool-approval -- --project=chromium
 ```
 
-For `old-host`, keep `SESSION_SHOW_TOOL_DETAILS=full` and launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
+For `old-host`, keep the same `WIPPY_OVERRIDES` and launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
-`old-session`, clear `WIPPY_CONFIG` to disable any unpublished module replacements.
+`old-session`, clear `WIPPY_CONFIG` to disable any unpublished module replacements,
+and remove `WIPPY_OVERRIDES`: Session 0.7.0 has no `session_show_tool_details`
+entry, and the runtime stops the boot on an override for a missing entry.
 Pin `wippy/session` to 0.7.0 as the table says, launch, and run
 with `TOOL_APPROVAL_CELL=old-session`. Restore the lock afterwards
-(`git checkout -- wippy.lock`). `pnpm test:e2e:tool-approval -- --list` shows the
+(`git checkout -- wippy.lock`), then run `wippy install --refresh wippy/session`
+so that the unpacked Session matches the lock again. `pnpm test:e2e:tool-approval --list` shows the
 tests of the three files without running them.
 
 | Scenario of EE2-2713 | Test (title starts with) | Cell |
@@ -595,9 +601,35 @@ pnpm test:e2e:headed
 
 ### Call details cells
 
-`pnpm test:e2e:call-details` selects the four version-cell files and the visual
-matrix in `call-details-visual.spec.ts`. Each file skips with a reason outside
-its `CALL_DETAILS_CELL`. The default is `current`. Set
+`pnpm test:e2e:call-details` selects every file whose name starts with
+`call-details`: the version-cell files, the approval reload and restart files,
+and the visual matrix in `call-details-visual.spec.ts`. Each file skips with a
+reason outside its `CALL_DETAILS_CELL`. It does not select
+`details-measure.spec.ts`. That file measures the tool rows and the thinking box,
+so it needs the thinking runtime of the `live` thinking cell (see "Thinking
+cells (P2-D7)" below) together with `CALL_DETAILS_CELL=current`:
+
+```powershell
+$env:CALL_DETAILS_CELL = 'current'
+$env:E2E_THINKING_CELL = 'live'
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+pnpm exec playwright test e2e/details-measure.spec.ts --project=chromium --workers=1
+```
+
+The default config runs Chromium only. `details-measure.spec.ts` also runs in
+Firefox and WebKit through `playwright.browsers.config.ts`, which adds both
+projects to the default config. Install the browsers once with
+`pnpm exec playwright install firefox webkit`, then run:
+
+```powershell
+pnpm test:e2e:browsers e2e/details-measure.spec.ts --project=firefox --workers=1
+pnpm test:e2e:browsers e2e/details-measure.spec.ts --project=webkit --workers=1
+```
+
+In WebKit the forced-colors test U72-65 skips, because WebKit does not force
+colors under emulation.
+
+The default `CALL_DETAILS_CELL` is `current`. Set
 `TOOL_APPROVAL_DEV_FIXTURES=true` in both the runtime and Playwright processes.
 Tests sign in through the Demo facade and reuse the approval and capture
 helpers. They never navigate directly to the Host dev server.
@@ -607,19 +639,24 @@ bundles and start the Host on port 5173. Run the cells one at a time on port
 8097 with the same databases. Stop the active cell before starting another.
 Restart the runtime after Lua or YAML changes.
 
-| Cell | Session workspace layer | Facade URL | Runtime visibility |
+| Cell | Session workspace layer | Facade URL | Package parameter |
 |---|---|---|---|
-| `current` | `--config .wippy.yaml`, plus `--config <workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `switch-off` | Same layers as `current` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=none` |
-| `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` |
-| `old-session` | `--config .wippy.yaml` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | `SESSION_SHOW_TOOL_DETAILS=full`, unused by Session 0.7.4 |
+| `current` | `--config <absolute Demo .wippy.yaml>`, plus `--config <absolute workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `session_show_tool_details=full` |
+| `switch-off` | Same layers as `current` | `http://localhost:5173` | `session_show_tool_details=none` |
+| `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` |
+| `old-session` | `--config <absolute Demo .wippy.yaml>` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | None: Session 0.7.4 has no `session_show_tool_details` entry |
 
-Without a workspace file, the cells use Session 0.8.0 from `wippy.lock`. To
+Without a workspace file, the cells use Session 0.9.0 from `wippy.lock`. To
 test an unpublished Session, supply a workspace file (`<workspace.yaml>`) that
 replaces `wippy/session` with the `src` directory of the Session checkout under
 test. The old-session cell needs Session 0.7.4: set the `wippy/session`
 `version` in `wippy.lock` to `0.7.4`, run `wippy install --refresh wippy/session`
-before the launch, and restore the lock afterwards (`git checkout -- wippy.lock`).
+and then `make.bat prepare-e2e` before the launch. Restore the lock afterwards
+(`git checkout -- wippy.lock`), run `wippy install --refresh wippy/session` and
+then `make.bat prepare-e2e` again. `prepare-e2e` copies the lock but installs
+nothing, so without the install the unpacked Session stays at 0.7.4. The runtime
+reads the copy of the lock in `.local/e2e-runtime-tmp`, which `prepare-e2e`
+writes. `e2e/check-vendor.cjs` compares that copy with the lock in the Demo root.
 The old-host version is fixed at
 1.0.72. Its check excludes only the exact login stylesheet URLs read from
 `src/app/api/login.jet` and `static/login.html`, and rejects local Host bundles.
@@ -631,20 +668,23 @@ node e2e/check-vendor.cjs session
 ```
 
 The check compares the unpacked vendor digest with the locked version and fails
-with an instruction to run `wippy install` when they differ. The old-session
+with an instruction to run `wippy install` when they differ. It also compares the
+copy of the lock in `.local/e2e-runtime-tmp` with the root lock and fails with an
+instruction to run `make.bat prepare-e2e` when they differ. The old-session
 test repeats the check before browser setup.
 
 Set the runtime environment before launching a call-details cell:
 
 ```powershell
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
-$env:SESSION_SHOW_TOOL_DETAILS = 'full' # use 'none' for switch-off
 ```
 
-Use the Wippy binary from the prerequisites with these common arguments:
+Start the Wippy binary from the prerequisites in `.local/e2e-runtime-tmp`,
+which `make.bat prepare-e2e` writes. That folder has no `.wippy.yaml`, so pass
+the Demo `.wippy.yaml` with its absolute path. The common arguments are:
 
 ```text
-run -c --config .wippy.yaml
+run -c --config <absolute Demo .wippy.yaml>
 --profile tool-approval-fixtures
 -o wippy.facade:fe_mode:default=compat
 -o wippy.facade:render_engine:default=iframe
@@ -652,24 +692,29 @@ run -c --config .wippy.yaml
 -o wippy.facade:fe_facade_url:default=<facade URL from the table>
 ```
 
-To test an unpublished Session, add `--config <workspace.yaml>` after the first
-config for all cells except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` and the visibility
-variable from the table in the instance environment. The local `.env` endpoint
+Add the package parameter of the cell from the table, if it has one.
+
+To test an unpublished Session, add `--config <absolute workspace.yaml>` after the first
+config for all cells except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` in the
+instance environment and use the package parameter from the table. The local `.env` endpoint
 settings must agree with the port override: `APP_PORT=8097`,
 `WIPPY_URL=http://127.0.0.1:8097`, and the project's `APP_BASE_URL` and
 `PUBLIC_API_URL` on port 8097. The app dependency supplies no details default.
-Set `SESSION_SHOW_TOOL_DETAILS=full` for current and old-host launches, and
-`SESSION_SHOW_TOOL_DETAILS=none` for switch-off. The old-session launch keeps
-`SESSION_SHOW_TOOL_DETAILS=full` for a consistent environment, although 0.7.4
-has no details capability.
+Use `-o wippy.session:session_show_tool_details:default=full` for current and old-host launches, and
+`-o wippy.session:session_show_tool_details:default=none` for switch-off. The old-session launch has
+no `session_show_tool_details` override. Session 0.7.4 has no such entry, and
+runtime 0.3.69a stops the boot with
+`override errors: [no entry found for wippy.session:session_show_tool_details]`.
 
-Session 0.7.4 has no `session_show_tool_details` requirement. Session 0.8.0
-declares that requirement. The
-[framework linking contract](https://wippy.ai/en/guides/components#when-values-resolve)
-resolves declared requirements, rather than requiring every supplied parameter
-to be consumed. Recorded Session 0.7.4 availability and upgrade-seed runs booted
-with the former extra parameter. Those runs establish boot compatibility only;
-they do not verify environment override behavior on the current Session.
+Session 0.7.4 has none of these settings. Published Session 0.8.x has only
+`session_show_tool_details`. The `-o` argument sets its default, and the OS
+environment variable `SESSION_SHOW_TOOL_DETAILS` still overrides it on 0.8.x.
+An unused environment variable has no effect, but every `-o` override must name
+an entry that exists. Recorded Session 0.7.4 availability and upgrade-seed runs
+booted with the environment variable `SESSION_SHOW_TOOL_DETAILS=full`, which
+Session 0.7.4 does not read.
+Those runs establish boot compatibility only; they do not verify environment
+override behavior on the current Session.
 The current-cell capability check requires the effective visibility from the table.
 
 After selecting and restarting a cell, run from the repository root:
@@ -682,6 +727,10 @@ pnpm test:e2e:call-details --list
 pnpm exec playwright test e2e/call-details.spec.ts --project=chromium --workers=1
 pnpm exec playwright test e2e/call-details-visual.spec.ts --project=chromium --workers=1
 ```
+
+To run a call-details file in Firefox or WebKit, use `playwright.browsers.config.ts`
+(see the measure commands above), for example
+`pnpm test:e2e:browsers e2e/call-details.spec.ts --project=firefox --workers=1`.
 
 With pnpm, pass `--list` directly. An extra `--` before it makes Playwright
 treat the option as a positional argument and can start live tests. Listing
@@ -697,6 +746,8 @@ command runs the live tests; run them after restarting the selected cell.
 | `lookup one` | Done; use Call Details Summary Fixture for summary-only arguments and result |
 | `fail one` | Failed |
 | `slow one`; optionally Stop | Running timer, pending result, final duration or stopped |
+| `restart slow` | Running for ten minutes so the coordinator can interrupt it for restart recovery |
+| `approval limit` | Eleven marked calls exceed the default ten-request cap; every approval is `limited` |
 | `big result` | Cut preview, View all, full value and dialog |
 | `masked email` | Input `email` marked `writeOnly`, masked as `[hidden: sensitive]` |
 | `masked approval`; Approve | Masked pending and decided approval previews, also on Host 1.0.72 |
@@ -719,10 +770,61 @@ identical rounds, so distinct arguments in one round need no override. The size
 test delays delivery of real tool frames by 30 ms to make arrival measurable;
 it does not fabricate those frames.
 
+#### Call-details restart cycle
+
+`call-details-approval-reload.spec.ts` covers cancelled and superseded approvals
+with the switch off, and limited and unavailable approvals in both `current`
+and `switch-off`. The unavailable case suppresses only outgoing approval UI
+declarations on the real facade socket. The Session stores the outcome. The
+limited case uses `approval limit` on the standard fixture agent.
+
+Run one browser and one cell per restart cycle. Build and launch the selected
+cell with the tool-approval fixture profile after the Lua fixture changes.
+Keep its environment, overrides, executable, source and database unchanged
+through the cycle. Use a new absolute handoff filename for each cycle. Its
+parent directory must exist. The seed uses exclusive creation to protect an
+earlier handoff.
+
+From the Demo checkout, use the cell's normal `WIPPY_URL` and credentials:
+
+```powershell
+$DCELL = 'current' # repeat the cycle with switch-off and its matching instance
+$env:CALL_DETAILS_CELL = $DCELL
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:CALL_DETAILS_RESTART_STATE_FILE = Join-Path (Get-Location) ".local/tmp/in-progress-2026-12-07-details-$DCELL-chromium.json"
+$env:CALL_DETAILS_RESTART_PHASE = 'seed'
+pnpm exec playwright test e2e/call-details-restart-seed.spec.ts --project=chromium --workers=1
+```
+
+The seed first creates the empty handoff file, so a wrong path or an existing
+file fails before any call starts. Use a new file name for each cycle. It then
+stores both session IDs and call message IDs, the cell, the Demo URL
+(Playwright `baseURL`), the browser project and the timestamp. It leaves one approval pending and one slow
+call running. After the seed process exits, the coordinator must stop the
+instance before `restart slow` finishes its ten-minute wait. Stop it after a
+failed or repeated seed too: each seed leaves a `restart-` call that holds one
+of the four tool workers for ten minutes, and four of them block every
+`slow one` test. Restart the same instance on the same database. Do not select
+Stop in the chat or send another message. Then run:
+
+```powershell
+$env:CALL_DETAILS_RESTART_PHASE = 'verify'
+pnpm exec playwright test e2e/call-details-restart-verify.spec.ts --project=chromium --workers=1
+Remove-Item Env:CALL_DETAILS_RESTART_PHASE, Env:CALL_DETAILS_RESTART_STATE_FILE
+```
+
+The verify file checks `interrupted` before and after reload in both cells.
+In `current`, it also reloads the slow call's session and checks the stored
+`unknown` outcome, neutral edge, help-circle icon, Outcome unknown note and
+caret. No recovery outcome is injected. The unknown test skips in `switch-off`
+because that cell has no caret. Automatic retries are disabled for the pair.
+The default suite discovers both files but skips them unless the phase is set.
+
 `Checking…` is a pending call after an idle-turn signal, before REST settles it.
-`Outcome unknown` requires a recovery outcome, not a disconnection. Both use
-labelled injected frames through `page.routeWebSocket` on the real facade
-socket. Missing-result availability also uses an injected descriptor because
+`Outcome unknown` requires a recovery outcome, not a disconnection. The
+single-page recovery tests use labelled injected frames through
+`page.routeWebSocket` on the real facade socket. The restart pair above checks
+the stored outcome without injection. Missing-result availability uses an injected descriptor because
 the current Session marks every successful return captured. Loading and failed
 loading use a delayed history response and an injected envelope naming another
 session. Visibility-revision invalidation uses an injected update while
@@ -778,11 +880,10 @@ and supplies its URL and log path. Tests never start or stop Wippy or the Host.
 The fixtures are installed only in `.local/e2e-runtime-tmp/src/app`.
 Keep the `tool-approval-fixtures` profile for E08 and S8.3.
 
-Set the visibility in the availability runtime's environment before launching:
-
-```powershell
-$env:SESSION_SHOW_TOOL_DETAILS = 'full'
-```
+Set the visibility with `-o wippy.session:session_show_tool_details:default=full`
+when launching the availability runtime. Leave this override out for
+`session074` and `upgrade-seed`: Session 0.7.4 has no such entry, and the
+runtime stops the boot on an override for a missing entry.
 
 Common runtime arguments, from `.local/e2e-runtime-tmp`, are:
 
@@ -796,32 +897,37 @@ run -c --config <absolute Demo .wippy.yaml> --config <absolute cell workspace co
   -o wippy.session:title_function_id:default=app.attention_e2e:title
 ```
 
+Add the package parameter of the cell from the table below, if it has one.
+
 The workspace config sets the cell's Attention value (see below). It can also
 replace the Session or agent with an unpublished build. Without a replacement,
-the current modules are Session 0.8.0 and agent 0.5.17 from `wippy.lock`. The
+the current modules are Session 0.9.0 and agent 0.5.18 from `wippy.lock`. The
 Session 0.7.4 cells and `agent-old` need the older version pinned in
-`wippy.lock` and `wippy install --refresh <module>` before the launch; restore
-the lock afterwards. The coordinator retains the database and encryption key across each
-seed/verify pair. No test edits a database directly.
+`wippy.lock`, `wippy install --refresh <module>` and `make.bat prepare-e2e`
+before the launch. Afterwards, restore the lock, run `wippy install --refresh <module>`
+again, and then run `prepare-e2e`.
+The coordinator retains the database and encryption key across each seed/verify pair.
+No test edits a database directly.
 The first config is this checkout's `.wippy.yaml`, which declares the fixture
 profile. The prepared runtime does not copy that file.
 
-| `ATTENTION_AVAILABILITY_CELL` | Cell JSON before CSV quoting | Module and Host selection | Runtime visibility | Main phase expectation |
+| `ATTENTION_AVAILABILITY_CELL` | Cell JSON before CSV quoting | Module and Host selection | Package parameter | Main phase expectation |
 |---|---|---|---|---|
-| `current` | A below | Current Session, agent and Host | `SESSION_SHOW_TOOL_DETAILS=full` | Full suite |
-| `default` | `{}` | Current modules | `SESSION_SHOW_TOOL_DETAILS=full` | No Attention tools; one off notice and configuration fix WARN |
-| `off` | `{"enabled":false}` | Current modules | `SESSION_SHOW_TOOL_DETAILS=full` | Same off expectation; also the restart phases |
-| `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | `SESSION_SHOW_TOOL_DETAILS=full` | No declaration means Attention hidden; public approvals still render |
-| `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | `SESSION_SHOW_TOOL_DETAILS=full` | Same legacy-Host expectation |
-| `session074` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | No availability capability or availability note; mutation tests skip |
-| `agent-old` | A | Current Session and Host; agent 0.5.16 pinned in `wippy.lock` | `SESSION_SHOW_TOOL_DETAILS=full` | Marked inventory remains usable; strict offers no Attention consent actions |
-| `upgrade-seed` | A | Session 0.7.4; current Host and agent | `SESSION_SHOW_TOOL_DETAILS=full` (unused by 0.7.4) | Run only `upgrade-seed` phase |
-| `upgrade-verify` | A | Current modules, same seeded database | `SESSION_SHOW_TOOL_DETAILS=full` | Run only `upgrade-verify` phase |
+| `current` | A below | Current Session, agent and Host | `session_show_tool_details=full` | Full suite |
+| `default` | `{}` | Current modules | `session_show_tool_details=full` | No Attention tools; one off notice and configuration fix WARN |
+| `off` | `{"enabled":false}` | Current modules | `session_show_tool_details=full` | Same off expectation; also the restart phases |
+| `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | `session_show_tool_details=full` | No declaration means Attention hidden; public approvals still render |
+| `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` | Same legacy-Host expectation |
+| `session074` | A | Session 0.7.4; current Host and agent | None (Session 0.7.4 has no such entry) | No availability capability or availability note; mutation tests skip |
+| `agent-old` | A | Current Session and Host; agent 0.5.16 pinned in `wippy.lock` | `session_show_tool_details=full` | Marked inventory remains usable; strict offers no Attention consent actions |
+| `upgrade-seed` | A | Session 0.7.4; current Host and agent | None (Session 0.7.4 has no such entry) | Run only `upgrade-seed` phase |
+| `upgrade-verify` | A | Current modules, same seeded database | `session_show_tool_details=full` | Run only `upgrade-verify` phase |
 
 Before launching `session074` or `upgrade-seed`, run
 `node e2e/check-vendor.cjs session` from the Demo root. Before `agent-old`, run
 `node e2e/check-vendor.cjs agent`. The main phase repeats the applicable check
-before browser setup. A mismatch fails with an instruction to run `wippy install`.
+before browser setup. A vendor mismatch fails with an instruction to run `wippy install`,
+and a stale lock copy in `.local/e2e-runtime-tmp` with an instruction to run `make.bat prepare-e2e`.
 
 Hosts 1.0.72 and 1.0.73 have no availability notice renderer. Their tests
 require the stored notice and model note, and expect no notice DOM. Public
@@ -865,7 +971,6 @@ $env:APP_BASE_URL = $env:WIPPY_URL
 $env:PUBLIC_API_URL = $env:WIPPY_URL
 $env:SESSION_UI_ACTION_TTL_SECONDS = '120'
 $env:SESSION_TOOL_APPROVAL_ENFORCEMENT = 'enforce'
-$env:SESSION_SHOW_TOOL_DETAILS = 'full'
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
 $env:WIPPY_LAYOUT = 'compat'
 $env:WIPPY_ENGINE = 'iframe'
@@ -1021,6 +1126,218 @@ observe the session. The tests scan complete WebSocket and child payloads and
 check history and every frame during the call, after completion and after a
 reload. Prepare the updated fixtures before these runs. Chromium, Firefox and
 WebKit all run these cases. No extra sign-in is used for observing tabs.
+
+## Thinking cells (P2-D7)
+
+`playwright.thinking.config.ts` runs Chromium, Firefox and WebKit through the
+facade. It starts no runtime or web server. The coordinator prepares the Demo
+fixtures with the existing `make.bat prepare-e2e` workflow, builds the Host
+assets, and owns the Wippy instance and browser runs. The normal Demo keeps
+thinking off. No default configuration or `.env` value is changed by the suite.
+
+Use the `tool-approval-fixtures` profile and `TOOL_APPROVAL_DEV_FIXTURES=true`.
+The profile registers `thinking_full_agent`, `thinking_summary_agent` and
+`thinking_none_agent` under `app.tool_approval_demo`. Their titles are
+`Thinking Full Fixture`, `Thinking Summary Fixture` and `Thinking None Fixture`.
+Each uses the deterministic provider, the call-details trait with its stated
+thinking level, and the existing fixture tools and approval trait.
+
+The cell controls the runtime settings. Set the same cell name in the
+Playwright process. The suite checks capabilities and the effective session
+level before sending a fixture phrase.
+
+Session 0.9.0 uses package parameters for these settings and
+`details_viewer_check`. It does not read environment variables for them. Pass `-o wippy.session:<name>:default=<value>` at launch,
+or set `parameters:` on the consumer app's `wippy/session` dependency (`ns.dependency`).
+
+| `E2E_THINKING_CELL` | `session_show_thinking` | `session_thinking_stream` | `session_show_tool_details` | Expected text |
+| --- | --- | --- | --- | --- |
+| `live` | `full` | `live` | `full` | Full-agent deltas, then masked REST text. |
+| `after-step` | `full` | `after_step` | `full` | Markers while running, then masked REST text. |
+| `summary` | `summary` | `live` | `full` | Label and timer, with no thinking text. |
+| `off` | `none` | `live` | `full` | No provider-thinking box or thinking stream. |
+
+Keep `APP_PORT`, `WIPPY_URL`, `APP_BASE_URL`, `PUBLIC_API_URL`, the gateway
+override and the facade URL consistent with the checkout's run card. Set
+`SESSION_TOOL_APPROVAL_ENFORCEMENT=enforce`. The main cells use Session 0.9.0,
+agent 0.5.18 and llm 0.5.31 from `wippy.lock`, with no workspace replacement,
+and the Web Host 1.0.75 assets through the facade (until the facade serves
+1.0.75, its local build on `:5173`). Use the existing deterministic title fixture with
+`-o wippy.session:title_function_id:default=app.attention_e2e:title`.
+The token-rotation test reuses the existing same-origin parent harness and
+`app.views:attention-tracer` from the prepared e2e runtime. The harness requires
+the built Host `iframe.html` and entry modules, served from the facade URL.
+
+Set `USERSPACE_USER_DEFAULT_ADMIN_EMAIL` and
+`USERSPACE_USER_DEFAULT_ADMIN_PASSWORD` for facade sign-in. In `live` and
+`after-step`, also seed a different local user with access to the public
+fixture agents, then set `E2E_THINKING_SECOND_EMAIL` and
+`E2E_THINKING_SECOND_PASSWORD`. Missing second-user credentials fail the
+isolation test. The test reuses the facade login helper in a separate context,
+checks different user IDs, and checks that the first session's REST reads are
+denied. Expected denials use Playwright's request client. Browser traffic
+still permits no failed request or HTTP error.
+
+Every phrase accepts the existing `#<tag>` suffix. Tests generate a unique tag
+and use it to identify answers, thinking and tool arguments.
+
+| Phrase | Provider behavior |
+| --- | --- |
+| `think text`, `think summary`, `think progress` | Two deltas with the named kind, then a tagged answer. |
+| `think withheld` | An empty thinking chunk and withheld metadata, then an answer. |
+| `no thinking` | An answer with no thinking evidence. |
+| `think steps` | Thinking, lookup, thinking, lookup, then an answer. |
+| `think approve one` | Thinking and a tagged reply, then one invoice call that needs approval. |
+| `think grant tool` | Two steps with thinking and an invoice call each. Approve all grants the tool, so the second call is auto-approved. |
+| `think big` | Exactly 102400 UTF-8 bytes in 100 chunks, 50 lookup calls, then an answer. |
+| `think inject` | Literal HTML, script and artifact tags, U+202E, U+200D and Markdown, then an answer. |
+| `think slow` | Two chunks with a 20-second pause after each, so Stop can interrupt capture. |
+| `think secret` | The existing writeOnly email tool, then thinking containing that exact email split across two chunks. |
+| `think only` | Thinking with no answer or calls. Session must not store an assistant row. |
+| `think error` | Thinking followed by a provider exception after two seconds. |
+
+The provider makes no network calls. It sends `thinking`, answer `chunk` and
+`tool_call` chunks to `contract_args.stream.reply_to` and `.topic`. Session
+must drop raw tool-call chunks and create its own thinking markers. The
+provider returns the complete concatenated text and kind in metadata. REST
+text appears only in `details.thinking.text`. The live cell deliberately
+demonstrates that split sensitive values can reach live deltas; the
+`after-step` cell must expose only `[hidden: sensitive]` in the completed text.
+
+Run the main and visual phases separately for every current cell:
+
+```powershell
+$env:E2E_THINKING_PEER = 'current'
+$env:E2E_THINKING_CELL = 'live' # match the already running cell
+$env:E2E_THINKING_PHASE = 'main'
+pnpm test:e2e:thinking
+$env:E2E_THINKING_PHASE = 'visual'
+pnpm test:e2e:thinking
+```
+
+`thinking.spec.ts` checks wire filtering, REST projection, Host chat and the
+actual `<wippy-chat>` on `/home/components?tab=chat`. Every executed test
+checks that the chat element is defined and rendered. Console errors, page
+errors, HTTP errors and failed requests fail teardown. Recovery tests hold
+real REST responses or terminal socket notifications. Only the revision test
+injects a content-free update. No test replaces provider text or a history row.
+The permission test puts a probe string on the element's public `text`
+property to prove that ancestor preferences cannot raise a summary row.
+The suite covers edits to a composer draft and checks the next outgoing
+message. The current Host has no message-edit control for a stored message.
+Stopped, error and thinking-only steps have no stored assistant row, so their
+reload assertions require no restored partial box.
+Rows with no thinking evidence add no box, so `think steps` has exactly two
+boxes. The Host shows no box for a `not_captured` row with kind `none` and no
+measured duration. A `not_captured` row with a measured duration (a stopped
+or failed step) keeps its box.
+
+`thinking-visual.spec.ts` saves light and dark captures at 1280 px and 390 px
+under `test-results/thinking`. It checks DOM state before each capture and
+masks timer, duration-label and message-time text. Captures include hidden,
+summary, full, withheld, not-captured, running, stopped and error states.
+Screenshots are review artifacts, not approved baseline comparisons.
+
+`thinking-approval-reload.spec.ts` covers T10-26 in `live`, `after-step` and
+`off` with the current peer and main phase. It reloads pending, approved,
+denied, denied with reason, expired, auto-approved, cancelled and superseded
+approvals. Each approval follows provider thinking in the same reply. The
+full-thinking fixture has steering and a 30-second approval timeout. The tests
+check the approval state, label and icon before and after reload. Full cells
+also check the step's thinking text and its position before the approval.
+The off cell checks that thinking boxes and text are absent from the DOM and
+REST history. Summary and compatibility cells skip this spec.
+
+Prepare the updated fixtures with `make.bat prepare-e2e`, then restart the
+matching run-card instance. From the Demo root, run
+against that instance with the existing admin credentials:
+
+```powershell
+$env:WIPPY_URL = 'http://127.0.0.1:8097'
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:E2E_THINKING_PEER = 'current'
+$env:E2E_THINKING_PHASE = 'main'
+$env:E2E_THINKING_CELL = 'live' # full/live; instance th-live
+npx --no-install playwright test -c playwright.thinking.config.ts e2e/thinking-approval-reload.spec.ts
+# Repeat with after-step (full/after_step; th-after-step) and off (none/live; th-off).
+```
+
+Run compatibility cells separately with `E2E_THINKING_PHASE=main` and
+`E2E_THINKING_CELL=live`:
+
+| `E2E_THINKING_PEER` | Spec and coordinator setup |
+| --- | --- |
+| `old-session` | `thinking-old-session.spec.ts`. In `wippy.lock`, pin Session 0.8.0 (version and hash `24fdd5e9da9bd814e35e373aa600cdb086e908e3e06f92f427153e1b3c3279dc`), run `wippy install --refresh wippy/session` and `make.bat prepare-e2e`, and use no Session workspace replacement. Restore the lock afterwards. Of the Session details settings, pass only `-o wippy.session:session_show_tool_details:default=full`, and keep the other arguments of the live cell: Session 0.8.0 has no thinking or viewer-check entry, and the runtime stops the boot on an override for a missing entry. Use the Web Host 1.0.75 assets and llm 0.5.31. The spec checks the installed vendor digest and missing thinking capability. Answers and calls must work without thinking boxes. |
+| `old-host` | `thinking-old-host.spec.ts`. Use Session 0.9.0 and llm 0.5.31 from `wippy.lock`, with facade URL `https://web-host.wippy.ai/webcomponents-1.0.74`. Use the live cell's runtime settings. Provider thinking must be ignored, while answers, calls, approvals and the existing `think demo` tag box work. |
+
+## Phase 3 viewer check
+
+The coordinator starts the cell with the Phase 3 Session and Host changes,
+the deterministic thinking fixtures, and these runtime settings:
+
+```text
+-o wippy.session:session_show_tool_details:default=full
+-o wippy.session:session_show_thinking:default=full
+-o wippy.session:session_thinking_stream:default=live
+-o wippy.session:details_viewer_check:default=true
+```
+
+The `user.hide_thinking` policy is already included in
+`src/app/security/_index.yaml`. It denies thinking reads for the
+`app.security:user` group only while `details_viewer_check` is on.
+The admin's `admin.all_access` policy is unchanged.
+
+```yaml
+- name: user.hide_thinking
+  kind: security.policy
+  groups:
+    - app.security:user
+  policy:
+    resources: '*'
+    actions:
+      - session.details.read
+    conditions:
+      - field: meta.part
+        operator: eq
+        value: thinking
+    effect: deny
+```
+
+Seed a separate user in `app.security:user` with access to the thinking
+fixtures. Set `E2E_THINKING_SECOND_EMAIL` and
+`E2E_THINKING_SECOND_PASSWORD` in `.env`. Admin credentials use the existing
+`USERSPACE_USER_DEFAULT_ADMIN_EMAIL` and
+`USERSPACE_USER_DEFAULT_ADMIN_PASSWORD` variables.
+
+Set `WIPPY_URL` and `APP_BASE_URL` to the running cell URL, and set
+`WIPPY_LOG_FILE` to its absolute log path. Run against the existing cell:
+
+```powershell
+$env:E2E_THINKING_CELL = 'live'
+$env:E2E_THINKING_PEER = 'current'
+npx --no-install playwright test -c playwright.viewer-check.config.ts
+```
+
+The config selects only `thinking-viewer-check.spec.ts` in Chromium, Firefox
+and WebKit. It retains `testMatch` when the coordinator's installed-browser
+config replaces the projects. Run output goes to
+`test-results/viewer-check-run`. The admin and user tests save 1280 px wide
+screenshots to `test-results/viewer-check/<browser>-<admin|user>.png`.
+The audit test reads the running cell log after requests settle and polls
+for each owner's record for up to 10 seconds.
+
+## Facade import map error
+
+`facade-import-map-error.spec.ts` (G1-29) runs in the default suite. After
+sign-in it answers `import-map.json` with HTTP 503 and reloads. It checks that
+the facade shows the error page "Failed to load import map" with the URL and
+the status, and that the browser never requests the Host bundle.
+
+The check needs a facade with the import map error fix (wippyai/framework#327).
+Until a facade release has it, replace `wippy/facade` in a workspace file with
+a framework checkout that has the fix. The test fails when the served facade
+lacks the fix. A compatibility run against facade 0.6.57 or older sets
+`E2E_FACADE_IMPORT_MAP_FIX=optional`: the test then skips and names the reason.
 
 ## Adding tests
 

@@ -1,4 +1,4 @@
-import { AGENTS, D, MASK, RecoveryFrames, SUMMARY_AGENT, action, approvalState, approveWhenArmed, assertRow, cards, detailRows, expand, expect, gate, idle, injectedUnknown, injectMissingResult, newTag, openDetailsChat, panelActions, phrase, reloadRow, SEL, sendMessage, sessionIdOf, sessionRead, settleBeforeReload, test } from './helpers/call-details'
+import { AGENTS, approvalState, approveWhenArmed, assertRow, cards, D, detailRows, expand, expect, gate, idle, injectedUnknown, injectMissingResult, MASK, newTag, openDetailsChat, panelActions, phrase, RecoveryFrames, reloadRow, SEL, sendMessage, sessionIdOf, sessionRead, settleBeforeReload, SUMMARY_AGENT, test } from './helpers/call-details'
 
 gate('current')
 
@@ -17,8 +17,9 @@ const fixtures = [
 for (const fixture of fixtures) {
   test(`${fixture.phrase}: collapsed icon, panel, Copy, dialog and keyboard`, async ({ page, capture }) => {
     const invalidRequests: string[] = []
-    page.on('request', request => {
-      if (new URL(request.url()).hostname === 'invalid.example') invalidRequests.push(request.url())
+    page.on('request', (request) => {
+      if (new URL(request.url()).hostname === 'invalid.example')
+        invalidRequests.push(request.url())
     })
     const scope = await openDetailsChat(page, capture)
     const row = await phrase(page, scope, fixture.phrase, fixture.status)
@@ -59,7 +60,11 @@ for (const fixture of fixtures) {
       await expect(row.locator('[part="tool-panel-result"] pre')).toHaveText('null')
     }
     if (fixture.phrase === 'text details') {
-      const expected = String.raw`{"text":"<img src=\"https://invalid.example/b3.png\"><script>window.__b3Executed=true</script><artifact>plain</artifact>","unicode":"visible\u202etext\u200b"}`
+      // Web Host 1.0.75 and later indent nested preview JSON by two spaces (G1 item 25).
+      const expected = String.raw`{
+  "text": "<img src=\"https://invalid.example/b3.png\"><script>window.__b3Executed=true</script><artifact>plain</artifact>",
+  "unicode": "visible\u202etext\u200b"
+}`
       expect(await row.locator('[part="tool-panel-result"] pre').textContent()).toBe(expected)
       await panelActions(page, row, expected)
       await row.locator(D.dialogButton).click()
@@ -74,14 +79,16 @@ for (const fixture of fixtures) {
       await expect(row.locator(`${D.panel} img,${D.panel} script,${D.panel} artifact`)).toHaveCount(0)
       expect(await page.evaluate(() => (window as unknown as { __b3Executed?: boolean }).__b3Executed)).toBeUndefined()
       expect(page.url()).not.toContain('invalid.example')
+      // eslint-disable-next-line unicorn/prefer-dom-node-text-content -- Playwright Locator.innerText() reads the rendered text on purpose.
       const visible = await row.locator(D.panel).innerText()
-      expect(visible).not.toContain('\u202e')
-      expect(visible).not.toContain('\u200b')
+      expect(visible).not.toContain('\u202E')
+      expect(visible).not.toContain('\u200B')
       await page.waitForLoadState('networkidle')
       expect(invalidRequests).toEqual([])
     }
     await sessionRead(page, 'get')
-    if ('reload' in fixture) await reloadRow(page, capture, scope, row, fixture.content)
+    if ('reload' in fixture)
+      await reloadRow(page, capture, scope, row, fixture.content)
   })
 }
 
@@ -89,7 +96,9 @@ test('slow one: running timer increases, pending result, then Ran for duration',
   const scope = await openDetailsChat(page, capture)
   const row = await phrase(page, scope, 'slow one', 'running')
   await assertRow(row, 'running', 'Running')
+  // eslint-disable-next-line unicorn/prefer-dom-node-text-content -- Playwright Locator.innerText() reads the rendered text on purpose.
   const initial = await row.locator(D.timer).innerText()
+  // eslint-disable-next-line unicorn/prefer-dom-node-text-content -- Playwright Locator.innerText() reads the rendered text on purpose.
   await expect.poll(() => row.locator(D.timer).innerText(), { timeout: 5_000 }).not.toBe(initial)
   await expand(row, 'Enter')
   await expect(row.locator(D.panel)).toContainText('Result pending')
@@ -254,10 +263,12 @@ test('injected visibility revision: stale View all response cannot restore clear
   await expand(row)
   const stored = (await detailRows(page))[0]
   let release!: () => void
-  const wait = new Promise<void>(resolve => { release = resolve })
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
   let requested = false
   let held = false
-  await page.route('**/api/v1/sessions/messages?*', async route => {
+  await page.route('**/api/v1/sessions/messages?*', async (route) => {
     // Hold only the View all request. The history reload after the revision change goes to
     // the network: a second held request can be released by `unrouteAll` while its handler
     // still fetches, and its own fulfill then fails (seen in WebKit).
@@ -282,7 +293,10 @@ test('injected visibility revision: stale View all response cannot restore clear
     release()
     await expect(row.locator(D.toggle)).toHaveCount(0)
   }
-  finally { release(); await page.unrouteAll({ behavior: 'wait' }) }
+  finally {
+    release()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
   await expect(row.locator(D.panel)).toHaveCount(0)
   expect(await page.evaluate(() => JSON.stringify(localStorage).includes('0123456789abcdefghij'.repeat(20)))).toBe(false)
   await sessionRead(page, 'get')
@@ -292,12 +306,14 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
   test(`approval ${state}: design B row, permitted panel and reload`, async ({ page, capture }) => {
     const { scope, row } = await approvalState(page, capture, state)
     if (state === 'pending') {
+      // eslint-disable-next-line unicorn/prefer-dom-node-text-content -- Playwright Locator.innerText() reads the rendered text on purpose.
       const summary = await row.locator('.chat-approval__summary').innerText()
       const caret = row.getByRole('button', { name: /^Details for / })
       await caret.press('Enter')
       await expect(caret).toHaveAttribute('aria-expanded', 'true')
       await expect(row.getByRole('region', { name: 'Arguments', exact: true })).toBeVisible()
-      await sessionRead(page, 'get'); await detailRows(page)
+      await sessionRead(page, 'get')
+      await detailRows(page)
       await settleBeforeReload(capture)
       await page.reload()
       await expect(cards(scope)).toHaveCount(1)
@@ -309,12 +325,15 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     const label = state === 'approved' ? 'Approved, done' : state === 'auto' ? 'Done' : state.startsWith('denied') ? 'Denied' : 'Not run'
     const note = state === 'denied-reason' ? '“Use the staging record instead”' : state === 'expired' ? 'Not run: request expired' : state === 'cancelled' ? 'Not run: you stopped the assistant' : state === 'superseded' ? 'Not run: you sent a message' : undefined
     await assertRow(row, ['approved', 'auto'].includes(state) ? 'done' : 'not_run', label, note, 'tabler:shield-off')
-    if (state === 'auto') await expect(row.locator('.chat-tool-row__auto-text')).toHaveText('Auto-approved')
+    if (state === 'auto')
+      await expect(row.locator('.chat-tool-row__auto-text')).toHaveText('Auto-approved')
     await expand(row, 'Enter')
     const decision = row.locator('.chat-tool-panel__decision')
     await expect(decision).toBeVisible()
-    if (state === 'approved') await expect(decision).toHaveText(/^Approved by you, \d{1,2}:\d{2}/)
-    if (state.startsWith('denied')) await expect(decision).toContainText('Denied by you')
+    if (state === 'approved')
+      await expect(decision).toHaveText(/^Approved by you, \d{1,2}:\d{2}/)
+    if (state.startsWith('denied'))
+      await expect(decision).toContainText('Denied by you')
     await panelActions(page, row, 'Arguments')
     if (!['approved', 'auto'].includes(state)) {
       await expect(row.locator('[part="tool-panel-result"],[part="tool-panel-error"]')).toHaveCount(0)
@@ -331,16 +350,25 @@ test('injected recovery: Checking has clock, running edge and no caret; REST set
   const row = await phrase(page, scope, 'slow one', 'running')
   // Delay only automatic recovery reads, preserving the real pending REST body.
   let release!: () => void
-  const wait = new Promise<void>(resolve => { release = resolve })
-  await page.route('**/api/v1/sessions/messages?*', async route => { await wait; await route.continue() })
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/v1/sessions/messages?*', async (route) => {
+    await wait
+    await route.continue()
+  })
   try {
     frames.idle(await sessionIdOf(page))
     await assertRow(row, 'checking', 'Checking', 'Checking…')
   }
-  finally { release(); await page.unrouteAll({ behavior: 'wait' }) }
+  finally {
+    release()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
   await expect(row).toHaveAttribute('data-status', 'done', { timeout: 30_000 })
   await idle(scope)
-  await sessionRead(page, 'get'); await detailRows(page)
+  await sessionRead(page, 'get')
+  await detailRows(page)
 })
 
 test('injected recovery: Outcome unknown uses help icon, neutral edge and readable panel', async ({ page, capture }) => {
@@ -348,7 +376,8 @@ test('injected recovery: Outcome unknown uses help icon, neutral edge and readab
   await assertRow(row, 'unknown', 'Outcome unknown', 'Outcome unknown')
   await expand(row, 'Space')
   await panelActions(page, row, 'Arguments')
-  await sessionRead(page, 'get'); await detailRows(page)
+  await sessionRead(page, 'get')
+  await detailRows(page)
 })
 
 test('fifty calls: 50 unique rows, reader scroll anchor and composer hold during arrival', async ({ page, capture }) => {
@@ -369,11 +398,12 @@ test('fifty calls: 50 unique rows, reader scroll anchor and composer hold during
   expect(new Set(fifty.map(row => JSON.parse(row.data!).record)).size).toBe(50)
   expect(new Set(fifty.map(row => row.message_id)).size).toBe(50)
   // Second 50-call turn measures stability while live frames arrive.
-  const snapshots = await scroller.evaluate(element => {
+  const snapshots = await scroller.evaluate((element) => {
     const ancestor = (node: Element | null): HTMLElement => {
-      if (!node) throw new Error('No scroll container')
+      if (!node)
+        throw new Error('No scroll container')
       const style = getComputedStyle(node)
-      return /(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight ? node as HTMLElement : ancestor(node.parentElement)
+      return /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight ? node as HTMLElement : ancestor(node.parentElement)
     }
     const scroll = ancestor(element)
     const reversed = getComputedStyle(scroll).flexDirection === 'column-reverse'
@@ -381,7 +411,10 @@ test('fifty calls: 50 unique rows, reader scroll anchor and composer hold during
     scroll.scrollTop = reversed ? -distance : distance
     const read = () => {
       const box = scroll.getBoundingClientRect()
-      const visible = Array.from(element.querySelectorAll('.chat-tool-row')).filter(row => { const r = row.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom })
+      const visible = Array.from(element.querySelectorAll('.chat-tool-row')).filter((row) => {
+        const r = row.getBoundingClientRect()
+        return r.top >= box.top && r.bottom <= box.bottom
+      })
       const last = visible.at(-1)
       const composer = document.querySelector('textarea.chat-input__textarea')!.getBoundingClientRect()
       return { top: scroll.scrollTop, offset: reversed ? scroll.scrollHeight - scroll.clientHeight + scroll.scrollTop : scroll.scrollTop, height: scroll.scrollHeight, last: last?.getAttribute('data-message-id'), y: last?.getBoundingClientRect().y, composerY: composer.y }
@@ -389,7 +422,18 @@ test('fifty calls: 50 unique rows, reader scroll anchor and composer hold during
     const data = { before: read(), during: [] as ReturnType<typeof read>[], after: read() }
     const observer = new MutationObserver(() => data.during.push(read()))
     observer.observe(element, { childList: true, subtree: true })
-    ;(window as unknown as { __b3Scroll: { data: typeof data, reset: () => void, finish: () => typeof data } }).__b3Scroll = { data, reset: () => { data.before = read(); data.during.length = 0 }, finish: () => { observer.disconnect(); data.after = read(); return data } }
+    ;(window as unknown as { __b3Scroll: { data: typeof data, reset: () => void, finish: () => typeof data } }).__b3Scroll = {
+      data,
+      reset: () => {
+        data.before = read()
+        data.during.length = 0
+      },
+      finish: () => {
+        observer.disconnect()
+        data.after = read()
+        return data
+      },
+    }
     return data.before
   })
   // Send via the real composer first, then restore the reader's position on the
@@ -397,7 +441,10 @@ test('fifty calls: 50 unique rows, reader scroll anchor and composer hold during
   await sendMessage(scope, `fifty calls #${newTag()}`)
   await scroller.evaluate((element, top) => {
     for (let node: Element | null = element; node; node = node.parentElement) {
-      if (/(auto|scroll)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) { node.scrollTop = top; break }
+      if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) {
+        node.scrollTop = top
+        break
+      }
     }
   }, snapshots.top)
   await page.evaluate(() => (window as unknown as { __b3Scroll: { reset: () => void } }).__b3Scroll.reset())

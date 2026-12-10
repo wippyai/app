@@ -30,8 +30,12 @@ export async function assertAttentionParentSmoke(page: Page) {
   expect(bootErrors.get(page), 'embedded Host smoke has no console errors or failed requests').toEqual([])
 }
 
-/** Real parent/embed protocol; facade login keeps the token on the gateway origin. */
-export async function openAttentionParent(page: Page, mountedChat = false) {
+/**
+ * Real parent/embed protocol; facade login keeps the token on the gateway origin.
+ * `socketOpen` replaces the Attention wire tap check for a spec that observes
+ * the embedded Host's socket another way.
+ */
+export async function openAttentionParent(page: Page, mountedChat = false, socketOpen?: () => boolean | Promise<boolean>) {
   // Finish facade login resources before replacing that document with the parent.
   await page.waitForLoadState('networkidle')
   if (page.context().browser()?.browserType().name() === 'chromium')
@@ -181,7 +185,8 @@ export async function openAttentionParent(page: Page, mountedChat = false) {
   })
   const host = await getHostRealm(page)
   expect(new URL(host.url()).origin, 'embedded Host uses the gateway origin').toBe(new URL(page.url()).origin)
-  await expect.poll(() => host.evaluate(() => ((window as any).__wippyAttentionE2ESockets ?? []).some((socket: WebSocket) => socket.readyState === WebSocket.OPEN)), { timeout: 5_000, message: 'embedded Host socket connected' }).toBe(true).catch((error) => {
+  const open = socketOpen ?? (() => host.evaluate(() => ((window as any).__wippyAttentionE2ESockets ?? []).some((socket: WebSocket) => socket.readyState === WebSocket.OPEN)))
+  await expect.poll(open, { timeout: 5_000, message: 'embedded Host socket connected' }).toBe(true).catch((error) => {
     throw new Error(`Embedded Host socket unavailable: ${JSON.stringify(errors)}`, { cause: error })
   })
   expect(errors, 'embedded Host boot has no console errors or failed requests').toEqual([])

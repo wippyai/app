@@ -1,7 +1,8 @@
 import type { Locator, Page } from '@playwright/test'
 import type { Scope } from './helpers/tool-approval'
-import { DetailsWire, idle, sessionRead } from './helpers/call-details'
+import { DetailsWire, idle, sessionRead, settleBeforeReload } from './helpers/call-details'
 import { Capture, expect, recordSentFrames, test } from './helpers/capture'
+import { allowIsolatedWorkflowPage } from './helpers/isolated-workflow-page'
 import { loginAsAdmin, pageIframeSelector } from './helpers/login'
 import {
   action,
@@ -65,8 +66,10 @@ async function expectDecided(row: Locator, decision = 'approved', label = 'Appro
   await expect(row).toHaveAttribute('data-decision', decision, { timeout })
   await expect(row.locator(SEL.rowIcon)).toHaveAttribute('aria-label', label, { timeout })
   await expect(row.locator(SEL.rowName)).not.toBeEmpty()
-  if (note) await expect(row.locator(SEL.rowNote)).toHaveText(note)
-  else await expect(row.locator(SEL.rowNote)).toHaveCount(0)
+  if (note)
+    await expect(row.locator(SEL.rowNote)).toHaveText(note)
+  else
+    await expect(row.locator(SEL.rowNote)).toHaveCount(0)
 }
 
 /** Time, decision actor and scope are available only after opening Details. */
@@ -78,7 +81,8 @@ async function expectDecisionPanel(row: Locator, text: string | RegExp = withTim
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(row.locator(SEL.decidedDecision)).toBeVisible()
   await expect(row.locator(SEL.decidedDecision)).toHaveText(text)
-  if (scope) await expect(row.locator(SEL.rowPanel)).toContainText(scope)
+  if (scope)
+    await expect(row.locator(SEL.rowPanel)).toContainText(scope)
 }
 
 /** Check the DOM, every captured frame and both REST projections for private names. */
@@ -89,7 +93,8 @@ async function expectPrivateInvisible(page: Page, scope: Scope, wire: DetailsWir
   expect(wire.frames.length, 'the wire capture saw incoming frames').toBeGreaterThan(0)
   for (const endpoint of ['messages', 'get'])
     expect(wire.bodies.some(item => item.url.endsWith(`/${endpoint}`)), `captured REST ${endpoint}`).toBe(true)
-  const dom = await scope.locator('body').innerText()
+  // textContent includes hidden text, so a private name in a hidden node also fails.
+  const dom = await scope.locator('body').textContent() ?? ''
   for (const name of [...names, 'private_approval_config_invalid']) {
     expect(dom, `no private name ${name} in the chat`).not.toContain(name)
     await expect(scope.locator(`${SEL.card}, .chat-tool-row, ${SEL.grants}`).filter({ hasText: name })).toHaveCount(0)
@@ -311,6 +316,7 @@ test.describe('Tool approval, current cell', () => {
     const sessionId = await sessionIdOf(page)
     const before = await expectRows(page, sessionId, 'the call row is stored', rows => rows.length === 1)
 
+    await settleBeforeReload(capture)
     await page.reload()
 
     const card = cardFor(scope, record)
@@ -408,32 +414,9 @@ test.describe('Tool approval, current cell', () => {
     expect(resultText(rows.find(row => row.type === 'delegation')!), 'the delegation result holds the analyst\'s answer').toContain('churn is stable')
     await idle(scope)
     await expectPrivateInvisible(page, scope, wire, privateNames)
-    // KNOWN PHASE 1 LIMIT, not an approval defect. The delegation makes a workflow, and its
-    // state page (wippy/dataflow, "Workflow state app") renders as an artifact. A session with
-    // tool approval is protected (EE2-2712), and in Phase 1 registered pages stay isolated in
-    // protected sessions: an opaque origin and no credentials. The page then fetches the API with origin "null", the server
-    // refuses the CORS preflight, and the console shows the errors below. They arrive seconds
-    // after the test body ends, so the allowance stays in force until the check at teardown
-    // and does not require them. Each pattern names the URL or the isolated frame
-    // (`about:srcdoc`). The Host's own `components/list` request runs in the Host frame, so
-    // a failure of it there is not covered and still fails the test. EE2-2915 removes the
-    // allowance.
-    const isolatedApiUrl = String.raw`\S*\/api\/(?:v1\/dataflows\/[^/\s']+\/nodes|public\/components\/list\?auto_register=true)`
-    capture.allow(
-      new RegExp(String.raw`console error: Access to (?:fetch|XMLHttpRequest) at '${isolatedApiUrl}' from origin 'null' has been blocked by CORS policy.* \(at about:srcdoc\)$`),
-      new RegExp(String.raw`console error: Failed to load resource: net::ERR_FAILED \(at ${isolatedApiUrl}\)$`),
-      new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(net::ERR_FAILED\) in frame about:srcdoc$`),
-      // The message carries the stack of the page's own code, so it spans lines. The fetch
-      // error is worded by the browser: Chromium, WebKit, Firefox. WebKit reports this call of
-      // the isolated frame against the chat page that holds it.
-      /console error: Failed to fetch dataflow data: TypeError: (?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)[\s\S]* \(at (?:about:srcdoc|https?:\/\/[^/\s]+\/chat\/[^/\s]+)\)$/,
-      // WebKit words the same refusal as below. Its CORS line has no source; "Origin null"
-      // names the isolated page, the only opaque-origin frame of this run.
-      /console error: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+$/,
-      new RegExp(String.raw`console error: Failed to load resource: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+ \(at ${isolatedApiUrl}\)$`),
-      new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+\) in frame about:srcdoc$`),
-      new RegExp(String.raw`page error: ${isolatedApiUrl} due to access control checks\.$`),
-    )
+    // KNOWN PHASE 1 LIMIT, not an approval defect: the delegation's Workflow state page runs
+    // isolated in this protected session and cannot load its data (EE2-2915).
+    allowIsolatedWorkflowPage(capture)
   })
 
   for (const mode of ['all', 'marked', 'all_strict'] as const) {
@@ -461,12 +444,13 @@ test.describe('Tool approval, current cell', () => {
       await idle(scope)
       await expect(cards(scope)).toHaveCount(0)
       await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
-      if (mode === 'marked') await expect(decidedLines(scope)).toHaveCount(0)
+      if (mode === 'marked')
+        await expect(decidedLines(scope)).toHaveCount(0)
       const rows = await expectRows(page, await sessionIdOf(page), 'only the successful public call is projected', current =>
         current.length === 1 && ranRows(current, 'lookup_record').length === 1)
       expect(rows[0].metadata?.approval?.state).toBe(mode === 'marked' ? undefined : 'approved')
       await expectPrivateInvisible(page, scope, wire, privateNames)
-      await capture.settled()
+      await settleBeforeReload(capture)
       await page.reload()
       await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
       await expectPrivateInvisible(page, scope, wire, privateNames)
@@ -497,7 +481,7 @@ test.describe('Tool approval, current cell', () => {
       current.length === 1 && ranRows(current, 'lookup_record').length === 1)
     expect(rows[0].metadata?.status).toBe('success')
     await expectPrivateInvisible(page, scope, wire, privateNames)
-    await capture.settled()
+    await settleBeforeReload(capture)
     await page.reload()
     await expect(scope.locator('.chat-tool-row')).toHaveCount(1)
     await expectPrivateInvisible(page, scope, wire, privateNames)

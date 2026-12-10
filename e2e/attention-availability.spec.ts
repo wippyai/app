@@ -1,14 +1,14 @@
 import type { Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { expect, test } from './helpers/attention-capture'
+import { assertLockedVendor } from './check-vendor.cjs'
 import {
   attentionSocketDiagnostics,
   capturedApprovalSurfaceCommands,
   capturedIncomingPackets,
   capturedUiActionRequests,
   capturedWireMessages,
-  findVisibleRole,
   findVisible,
+  findVisibleRole,
   findVisibleTestId,
   installAttentionWireTap,
   openPersistedSession,
@@ -55,16 +55,19 @@ import {
   socketSend,
   warnSnapshot,
 } from './helpers/attention-availability'
+import { expect, test } from './helpers/attention-capture'
 import { openAttentionParent } from './helpers/attention-parent'
 import { allowAttentionConnectionLoss } from './helpers/capture'
+import { allowIsolatedWorkflowPage } from './helpers/isolated-workflow-page'
 import { getHostRealm } from './helpers/login'
 import { expectNoPrivateInFrames, expectNoPrivateValues, liveReplyText, subscribePrivateObserver, watchPrivateFrames } from './helpers/private-observer'
 import { sessionCapabilities } from './helpers/tool-approval'
-import { assertLockedVendor } from './check-vendor.cjs'
 
 test.beforeAll(() => {
-  if (cell === 'agent-old') assertLockedVendor('agent')
-  if (cell === 'session074') assertLockedVendor('session')
+  if (cell === 'agent-old')
+    assertLockedVendor('agent')
+  if (cell === 'session074')
+    assertLockedVendor('session')
 })
 
 function currentHost() {
@@ -91,8 +94,7 @@ async function waitForApprovalReply(page: Page, sent: { session_id: string, pers
     expect(replies.map(row => row.data), 'a stop denial adds no assistant reply after the call').toEqual([])
     return
   }
-  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId,
-    row => /^Done: delete_record rec-1-\S+ ran\.$/.test(row.data))
+  const reply = await waitForAssistantReply(page, sent.session_id, sent.persistedMessageId, row => /^Done: delete_record rec-1-\S+ ran\.$/.test(row.data))
   await expect.poll(async () => (await authRequest(page, `/api/v1/sessions/get?session_id=${sent.session_id}`)).session?.status, {
     message: 'the approval fixture has stored its final non-empty reply and the session is idle',
   }).toBe('idle')
@@ -705,8 +707,11 @@ test('E15 a tool result keeps the original surface after another surface declare
   await second.close()
 })
 
-test('E15 a delegation result keeps the submitting turn surface', async ({ page, context }) => {
+test('E15 a delegation result keeps the submitting turn surface', async ({ page, context, capture }) => {
   currentHost()
+  // The session is protected, so the delegation's Workflow state page runs isolated in both
+  // tabs and cannot load its data (EE2-2915).
+  allowIsolatedWorkflowPage(capture)
   const { composer } = await boot(page)
   const first = await inventory(page, composer)
   const second = await context.newPage()
@@ -999,7 +1004,9 @@ test('E07 control detects a synthetic approval surface withdrawal', async ({ pag
   const { sent } = await inventory(page, composer)
   const baseline = (await capturedApprovalSurfaceCommands(page, sent.session_id)).length
   await socketSend(page, {
-    type: 'session_command', session_id: sent.session_id, request_id: crypto.randomUUID(),
+    type: 'session_command',
+    session_id: sent.session_id,
+    request_id: crypto.randomUUID(),
     data: { command: 'tool_approval_surface', enabled: false },
   })
   await expect(expectNoSurfaceWithdrawal(page, sent.session_id, baseline)).rejects.toThrow('approval surface must not be withdrawn while the chat is hidden')
@@ -1061,7 +1068,10 @@ test('FR-007 SC-001 a second tab and child subscriber receive no private call or
   const forbidden = ['private_observer_tool', 'b10_private_observer', 'B10 private observer sentinel', 'B10_PRIVATE_ARGUMENT_61ad', 'B10_PRIVATE_RESULT_49a7', '817263', 'private_function']
   // This agent has no public tools. Even unnamed tool events and timing fields
   // would disclose its private execution, so scan for them in every payload.
+  // The empty `reasoning` object of a step without thinking is allowed: its
+  // `duration_ms` is thinking time, and this fixture model never thinks.
   const privatePayloadFields = ['function_call', 'function_success', 'function_error', '"duration_ms"', '"execution_ms"', '"queue_ms"']
+  const scan = { allowEmptyReasoning: true }
   try {
     // A public inventory answer proves the child subscription is active before the call.
     // Live events name a reply by its response_id, so match the turn by its user message id.
@@ -1080,10 +1090,10 @@ test('FR-007 SC-001 a second tab and child subscriber receive no private call or
     forbidden.push(callId)
     await expect.poll(async () => (await observer.payloads()).length).toBeGreaterThan(baseline)
     const assertPrivate = async () => {
-      expectNoPrivateValues([...frames, ...secondFrames, ...await observer.payloads()], [...forbidden, ...privatePayloadFields])
+      expectNoPrivateValues([...frames, ...secondFrames, ...await observer.payloads()], [...forbidden, ...privatePayloadFields], scan)
       for (const target of [page, second]) {
         const history = await authRequest(target, `/api/v1/sessions/messages?session_id=${sent.session_id}&limit=100&cursor=`)
-        expectNoPrivateValues([history], [...forbidden, ...privatePayloadFields])
+        expectNoPrivateValues([history], [...forbidden, ...privatePayloadFields], scan)
         expect(history.messages.filter((row: any) => ['function', 'private_function', 'delegation'].includes(row.type))).toEqual([])
         await expectNoPrivateInFrames(target, forbidden)
         for (const frame of target.frames()) {
