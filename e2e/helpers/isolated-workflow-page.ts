@@ -19,8 +19,9 @@ export const ISOLATED_WORKFLOW_PAGE_ERRORS: readonly RegExp[] = [
   new RegExp(String.raw`request failed: GET ${isolatedApiUrl} \(net::ERR_FAILED\) in frame about:srcdoc$`),
   // The message carries the stack of the page's own code, so it spans lines. The fetch
   // error is worded by the browser: Chromium, WebKit, Firefox. WebKit reports this call of
-  // the isolated frame against the chat page that holds it.
-  /console error: Failed to fetch dataflow data: TypeError: (?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)[\s\S]* \(at (?:about:srcdoc|https?:\/\/[^/\s]+\/chat\/[^/\s]+)\)$/,
+  // the isolated frame against the page that holds the chat: the chat route, or the
+  // Attention tracer page of the availability suite.
+  /console error: Failed to fetch dataflow data: TypeError: (?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)[\s\S]* \(at (?:about:srcdoc|https?:\/\/[^/\s]+\/(?:chat\/[^/\s]+|home\/attention-tracer))\)$/,
   // WebKit words the same refusal as below. Its CORS line has no source; "Origin null"
   // names the isolated page, the only opaque-origin frame of this run.
   /console error: Origin null is not allowed by Access-Control-Allow-Origin\. Status code: \d+$/,
