@@ -304,7 +304,9 @@ pnpm test:e2e:tool-approval -- --project=chromium
 
 For `old-host`, keep the same `WIPPY_OVERRIDES` and launch with `FACADE_URL=https://web-host.wippy.ai/webcomponents-1.0.71`
 and run with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71`. For
-`old-session`, clear `WIPPY_CONFIG` to disable any unpublished module replacements.
+`old-session`, clear `WIPPY_CONFIG` to disable any unpublished module replacements,
+and remove `WIPPY_OVERRIDES`: Session 0.7.0 has no `session_show_tool_details`
+entry, and the runtime stops the boot on an override for a missing entry.
 Pin `wippy/session` to 0.7.0 as the table says, launch, and run
 with `TOOL_APPROVAL_CELL=old-session`. Restore the lock afterwards
 (`git checkout -- wippy.lock`). `pnpm test:e2e:tool-approval -- --list` shows the
@@ -624,14 +626,17 @@ Restart the runtime after Lua or YAML changes.
 | `current` | `--config .wippy.yaml`, plus `--config <workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `session_show_tool_details=full` |
 | `switch-off` | Same layers as `current` | `http://localhost:5173` | `session_show_tool_details=none` |
 | `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` |
-| `old-session` | `--config .wippy.yaml` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | `session_show_tool_details=full`, unused by Session 0.7.4 |
+| `old-session` | `--config .wippy.yaml` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | None: Session 0.7.4 has no `session_show_tool_details` entry |
 
 Without a workspace file, the cells use Session 0.8.0 from `wippy.lock`. To
 test an unpublished Session, supply a workspace file (`<workspace.yaml>`) that
 replaces `wippy/session` with the `src` directory of the Session checkout under
 test. The old-session cell needs Session 0.7.4: set the `wippy/session`
 `version` in `wippy.lock` to `0.7.4`, run `wippy install --refresh wippy/session`
-before the launch, and restore the lock afterwards (`git checkout -- wippy.lock`).
+and then `make.bat prepare-e2e` before the launch, and restore the lock afterwards
+(`git checkout -- wippy.lock`, then `make.bat prepare-e2e` again). The runtime
+reads the copy of the lock in `.local/e2e-runtime-tmp`, which `prepare-e2e`
+writes, and `e2e/check-vendor.cjs` reads the lock in the Demo root.
 The old-host version is fixed at
 1.0.72. Its check excludes only the exact login stylesheet URLs read from
 `src/app/api/login.jet` and `static/login.html`, and rejects local Host bundles.
@@ -671,18 +676,19 @@ settings must agree with the port override: `APP_PORT=8097`,
 `WIPPY_URL=http://127.0.0.1:8097`, and the project's `APP_BASE_URL` and
 `PUBLIC_API_URL` on port 8097. The app dependency supplies no details default.
 Use `-o wippy.session:session_show_tool_details:default=full` for current and old-host launches, and
-`-o wippy.session:session_show_tool_details:default=none` for switch-off. The old-session launch keeps
-`-o wippy.session:session_show_tool_details:default=full`, although 0.7.4
-has no details capability.
+`-o wippy.session:session_show_tool_details:default=none` for switch-off. The old-session launch has
+no `session_show_tool_details` override. Session 0.7.4 has no such entry, and
+runtime 0.3.69a stops the boot with
+`override errors: [no entry found for wippy.session:session_show_tool_details]`.
 
 Session 0.7.4 has none of these settings. Published Session 0.8.x has only
 `session_show_tool_details`. The `-o` argument sets its default, and the OS
-environment variable `SESSION_SHOW_TOOL_DETAILS` still overrides it on 0.8.x. The
-[framework linking contract](https://wippy.ai/en/guides/components#when-values-resolve)
-resolves declared requirements, rather than requiring every supplied parameter
-to be consumed. Recorded Session 0.7.4 availability and upgrade-seed runs booted
-with the former extra parameter. Those runs establish boot compatibility only;
-they do not verify environment override behavior on the current Session.
+environment variable `SESSION_SHOW_TOOL_DETAILS` still overrides it on 0.8.x.
+An unused environment variable has no effect, but every `-o` override must name
+an entry that exists. Recorded Session 0.7.4 availability and upgrade-seed runs
+booted with the former environment variable `SESSION_SHOW_TOOL_DETAILS=full`.
+Those runs establish boot compatibility only; they do not verify environment
+override behavior on the current Session.
 The current-cell capability check requires the effective visibility from the table.
 
 After selecting and restarting a cell, run from the repository root:
@@ -845,7 +851,9 @@ The fixtures are installed only in `.local/e2e-runtime-tmp/src/app`.
 Keep the `tool-approval-fixtures` profile for E08 and S8.3.
 
 Set the visibility with `-o wippy.session:session_show_tool_details:default=full`
-when launching the availability runtime.
+when launching the availability runtime. Leave this override out for
+`session074` and `upgrade-seed`: Session 0.7.4 has no such entry, and the
+runtime stops the boot on an override for a missing entry.
 
 Common runtime arguments, from `.local/e2e-runtime-tmp`, are:
 
@@ -864,9 +872,10 @@ The workspace config sets the cell's Attention value (see below). It can also
 replace the Session or agent with an unpublished build. Without a replacement,
 the current modules are Session 0.8.0 and agent 0.5.17 from `wippy.lock`. The
 Session 0.7.4 cells and `agent-old` need the older version pinned in
-`wippy.lock` and `wippy install --refresh <module>` before the launch; restore
-the lock afterwards. The coordinator retains the database and encryption key across each
-seed/verify pair. No test edits a database directly.
+`wippy.lock`, `wippy install --refresh <module>` and `make.bat prepare-e2e`
+before the launch; restore the lock and run `prepare-e2e` again afterwards.
+The coordinator retains the database and encryption key across each seed/verify pair.
+No test edits a database directly.
 The first config is this checkout's `.wippy.yaml`, which declares the fixture
 profile. The prepared runtime does not copy that file.
 
@@ -877,9 +886,9 @@ profile. The prepared runtime does not copy that file.
 | `off` | `{"enabled":false}` | Current modules | `session_show_tool_details=full` | Same off expectation; also the restart phases |
 | `host73` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.73` | `session_show_tool_details=full` | No declaration means Attention hidden; public approvals still render |
 | `host72` | A | Current Session and agent; facade URL `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` | Same legacy-Host expectation |
-| `session074` | A | Session 0.7.4; current Host and agent | `session_show_tool_details=full` (unused by 0.7.4) | No availability capability or availability note; mutation tests skip |
+| `session074` | A | Session 0.7.4; current Host and agent | None (Session 0.7.4 has no such entry) | No availability capability or availability note; mutation tests skip |
 | `agent-old` | A | Current Session and Host; agent 0.5.16 pinned in `wippy.lock` | `session_show_tool_details=full` | Marked inventory remains usable; strict offers no Attention consent actions |
-| `upgrade-seed` | A | Session 0.7.4; current Host and agent | `session_show_tool_details=full` (unused by 0.7.4) | Run only `upgrade-seed` phase |
+| `upgrade-seed` | A | Session 0.7.4; current Host and agent | None (Session 0.7.4 has no such entry) | Run only `upgrade-seed` phase |
 | `upgrade-verify` | A | Current modules, same seeded database | `session_show_tool_details=full` | Run only `upgrade-verify` phase |
 
 Before launching `session074` or `upgrade-seed`, run
