@@ -263,11 +263,13 @@ They never open the Host dev server on `:5173` directly.
 
 Basic tool approval is released in `wippy/session` 0.7.3 and Web Host 1.0.72.
 Private tools and call details are released in Session 0.8.0, `wippy/agent`
-0.5.17 and Web Host 1.0.74. The default lock pins Session 0.8.0, agent 0.5.17
-and facade 0.6.57, which loads Web Host 1.0.74. A workspace replacement is
-needed only to test a Session or agent that is not published yet.
+0.5.17 and Web Host 1.0.74. Provider thinking and the viewer check are released
+in Session 0.9.0, `wippy/agent` 0.5.18, `wippy/llm` 0.5.31 and Web Host 1.0.75.
+The default lock pins Session 0.9.0, agent 0.5.18, llm 0.5.31 and facade
+0.6.57, which loads Web Host 1.0.74. A workspace replacement is needed only to
+test a Session or agent that is not published yet.
 
-The current cell uses published Session 0.8.0, agent 0.5.17 and facade 0.6.57
+The current cell uses published Session 0.9.0, agent 0.5.18 and facade 0.6.57
 from `wippy.lock`. The facade loads Web Host 1.0.74. Launch with
 `-o wippy.session:session_show_tool_details:default=full`. The cell check requires `tool_approval: 1`,
 `call_details: 1` and `session_show_tool_details: full`. Run cells one at a
@@ -275,7 +277,7 @@ time, because they share one port and one database.
 
 | Cell | Runtime | Host | Playwright environment | Scenarios |
 |---|---|---|---|---|
-| `current` | Session 0.8.0 from `wippy.lock`, or an unpublished Session by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); package parameter `session_show_tool_details=full` | Host 1.0.74 from the facade default, or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
+| `current` | Session 0.9.0 from `wippy.lock`, or an unpublished Session by a `--config` workspace file that replaces `wippy/session` (keep `--config .wippy.yaml` before it); package parameter `session_show_tool_details=full` | Host 1.0.74 from the facade default, or its local build on `:5173`: `-o wippy.facade:fe_facade_url:default=http://localhost:5173` | `TOOL_APPROVAL_DEV_FIXTURES=true`, `TOOL_APPROVAL_CELL=current` | 1 to 15, 19 and private-tool tests |
 | `old-host` | The same Session; package parameter `session_show_tool_details=full` | Web Host 1.0.71, the last Host without approval: `-o wippy.facade:fe_facade_url:default=https://web-host.wippy.ai/webcomponents-1.0.71` | the same, with `TOOL_APPROVAL_CELL=old-host` and `WIPPY_HOST_VERSION=1.0.71` | 16 |
 | `old-session` | The published `wippy/session` 0.7.0, the last Session without approval, with no workspace replacement: set its `version` in `wippy.lock` to `0.7.0` and run `wippy install --refresh wippy/session` before the launch | The facade default from `wippy.lock` | the same, with `TOOL_APPROVAL_CELL=old-session` | 17 |
 
@@ -644,7 +646,7 @@ Restart the runtime after Lua or YAML changes.
 | `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` |
 | `old-session` | `--config <absolute Demo .wippy.yaml>` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | None: Session 0.7.4 has no `session_show_tool_details` entry |
 
-Without a workspace file, the cells use Session 0.8.0 from `wippy.lock`. To
+Without a workspace file, the cells use Session 0.9.0 from `wippy.lock`. To
 test an unpublished Session, supply a workspace file (`<workspace.yaml>`) that
 replaces `wippy/session` with the `src` directory of the Session checkout under
 test. The old-session cell needs Session 0.7.4: set the `wippy/session`
@@ -899,7 +901,7 @@ Add the package parameter of the cell from the table below, if it has one.
 
 The workspace config sets the cell's Attention value (see below). It can also
 replace the Session or agent with an unpublished build. Without a replacement,
-the current modules are Session 0.8.0 and agent 0.5.17 from `wippy.lock`. The
+the current modules are Session 0.9.0 and agent 0.5.18 from `wippy.lock`. The
 Session 0.7.4 cells and `agent-old` need the older version pinned in
 `wippy.lock`, `wippy install --refresh <module>` and `make.bat prepare-e2e`
 before the launch. Afterwards, restore the lock, run `wippy install --refresh <module>`
@@ -1144,9 +1146,8 @@ The cell controls the runtime settings. Set the same cell name in the
 Playwright process. The suite checks capabilities and the effective session
 level before sending a fixture phrase.
 
-The next Session release, 0.9.0 (`feat/ee2-2866-thinking`), uses package parameters
-for these settings and `details_viewer_check`. It does not read their former
-environment variables. Pass `-o wippy.session:<name>:default=<value>` at launch,
+Session 0.9.0 uses package parameters for these settings and
+`details_viewer_check`. It does not read environment variables for them. Pass `-o wippy.session:<name>:default=<value>` at launch,
 or set `parameters:` on the consumer app's `wippy/session` dependency (`ns.dependency`).
 
 | `E2E_THINKING_CELL` | `session_show_thinking` | `session_thinking_stream` | `session_show_tool_details` | Expected text |
@@ -1158,9 +1159,10 @@ or set `parameters:` on the consumer app's `wippy/session` dependency (`ns.depen
 
 Keep `APP_PORT`, `WIPPY_URL`, `APP_BASE_URL`, `PUBLIC_API_URL`, the gateway
 override and the facade URL consistent with the checkout's run card. Set
-`SESSION_TOOL_APPROVAL_ENFORCEMENT=enforce`. Use the current Session and llm
-workspace replacements for the main cells, and the current Host assets through
-the facade. Use the existing deterministic title fixture with
+`SESSION_TOOL_APPROVAL_ENFORCEMENT=enforce`. The main cells use Session 0.9.0,
+agent 0.5.18 and llm 0.5.31 from `wippy.lock`, with no workspace replacement,
+and the Web Host 1.0.75 assets through the facade (until the facade serves
+1.0.75, its local build on `:5173`). Use the existing deterministic title fixture with
 `-o wippy.session:title_function_id:default=app.attention_e2e:title`.
 The token-rotation test reuses the existing same-origin parent harness and
 `app.views:attention-tracer` from the prepared e2e runtime. The harness requires
@@ -1265,8 +1267,8 @@ Run compatibility cells separately with `E2E_THINKING_PHASE=main` and
 
 | `E2E_THINKING_PEER` | Spec and coordinator setup |
 | --- | --- |
-| `old-session` | `thinking-old-session.spec.ts`. Pin and install Session 0.8.0 with no Session workspace replacement. Of the Session details settings, pass only `-o wippy.session:session_show_tool_details:default=full`, and keep the other arguments of the live cell: Session 0.8.0 has no thinking or viewer-check entry, and the runtime stops the boot on an override for a missing entry. Use the thinking Host and llm. The spec checks the installed vendor digest and missing thinking capability. Answers and calls must work without thinking boxes. |
-| `old-host` | `thinking-old-host.spec.ts`. Use the thinking Session and llm, with facade URL `https://web-host.wippy.ai/webcomponents-1.0.74`. Use the live cell's runtime settings. Provider thinking must be ignored, while answers, calls, approvals and the existing `think demo` tag box work. |
+| `old-session` | `thinking-old-session.spec.ts`. In `wippy.lock`, pin Session 0.8.0 (version and hash `24fdd5e9da9bd814e35e373aa600cdb086e908e3e06f92f427153e1b3c3279dc`), run `wippy install --refresh wippy/session` and `make.bat prepare-e2e`, and use no Session workspace replacement. Restore the lock afterwards. Of the Session details settings, pass only `-o wippy.session:session_show_tool_details:default=full`, and keep the other arguments of the live cell: Session 0.8.0 has no thinking or viewer-check entry, and the runtime stops the boot on an override for a missing entry. Use the Web Host 1.0.75 assets and llm 0.5.31. The spec checks the installed vendor digest and missing thinking capability. Answers and calls must work without thinking boxes. |
+| `old-host` | `thinking-old-host.spec.ts`. Use Session 0.9.0 and llm 0.5.31 from `wippy.lock`, with facade URL `https://web-host.wippy.ai/webcomponents-1.0.74`. Use the live cell's runtime settings. Provider thinking must be ignored, while answers, calls, approvals and the existing `think demo` tag box work. |
 
 ## Phase 3 viewer check
 
