@@ -126,6 +126,8 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     await checkThinking(before, row, false, { frames: 0, connections: 0 })
     const summary = state === 'pending' ? await row.locator('.chat-approval__summary').textContent() : null
     const iconSelector = state === 'pending' ? 'svg.chat-approval__icon' : `${D.icon} svg`
+    // Iconify fills the svg after it mounts, so the icon is read only when its paths exist.
+    await expect(row.locator(`${iconSelector} path`).first()).toBeAttached()
     const icon = await row.locator(iconSelector).innerHTML()
     await settleBeforeReload(capture)
     const mark = { frames: wire.frames.length, connections: wire.connections }
@@ -135,7 +137,8 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     await checkApproval(restored)
     if (summary !== null)
       await expect(restored.locator('.chat-approval__summary')).toHaveText(summary)
-    expect(await restored.locator(iconSelector).innerHTML(), 'approval icon survives reload').toBe(icon)
+    await expect(restored.locator(`${iconSelector} path`).first()).toBeAttached()
+    await expect.poll(() => restored.locator(iconSelector).innerHTML(), { message: 'approval icon survives reload' }).toBe(icon)
     const after = await history(page)
     const restoredCall = after.find(item => item.message_id === id)
     expect(restoredCall?.metadata.approval).toEqual(call.metadata.approval)
