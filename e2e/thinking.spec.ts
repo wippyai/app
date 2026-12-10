@@ -440,9 +440,10 @@ test('newer details_revision clears thinking and a late REST response cannot res
   await expect(box.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   const held = await holdHistory(page)
+  const nextTag = newTag()
   try {
     // Hold a real refresh from the next successful turn before changing revision.
-    await sendMessage(scope, `think text #${newTag()}`)
+    await sendMessage(scope, `think text #${nextTag}`)
     await expect.poll(held.requested).toBe(true)
     await box.locator('.wippy-thinking__dialog-button').click()
     await expect(box.getByRole('dialog')).toBeVisible()
@@ -457,6 +458,8 @@ test('newer details_revision clears thinking and a late REST response cannot res
     held.release()
     await page.unrouteAll({ behavior: 'wait' })
   }
+  // The reload compares stored history before and after, so the second turn must be stored first.
+  await expect.poll(async () => (await history(page)).some(item => item.type === 'assistant' && String(item.data).includes(nextTag)), { timeout: 30_000 }).toBe(true)
   // The actual server still has the old revision. A fresh page can read it.
   await reloadThinking(page, capture, scope)
 })
