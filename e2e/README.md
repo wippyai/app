@@ -1333,10 +1333,9 @@ the status, and that the browser never requests the Host bundle.
 
 The check needs a facade with the import map error fix (wippyai/framework#327).
 Until a facade release has it, replace `wippy/facade` in a workspace file with
-a framework checkout that has the fix. With an older facade the test skips and
-names the reason. A run that must prove the fix sets
-`E2E_FACADE_IMPORT_MAP_FIX=required`: the test then fails, and does not skip,
-when the served facade lacks the fix.
+a framework checkout that has the fix. The test fails when the served facade
+lacks the fix. A compatibility run against facade 0.6.57 or older sets
+`E2E_FACADE_IMPORT_MAP_FIX=optional`: the test then skips and names the reason.
 
 ## Adding tests
 

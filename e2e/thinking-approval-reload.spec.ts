@@ -55,6 +55,8 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
         })
         if (glyph !== null)
           expect(glyph).toBe('tabler:shield-question')
+        else
+          test.info().annotations.push({ type: 'not-checked', description: 'pending approval icon glyph name (production Host build)' })
         return
       }
       const label = state === 'approved' ? 'Approved, done' : state === 'auto' ? 'Done' : state.startsWith('denied') ? 'Denied' : 'Not run'
@@ -65,7 +67,8 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
         await expect(target.locator('.chat-tool-row__auto-text')).toHaveText('Auto-approved')
     }
 
-    async function checkThinking(rows: ThinkingRow[], target: Locator, stored: boolean) {
+    // `since` marks the captured WebSocket frames and connections before this check's phase.
+    async function checkThinking(rows: ThinkingRow[], target: Locator, stored: boolean, since: { frames: number, connections: number }) {
       const index = rows.findIndex(item => item.message_id === id)
       expect(index).toBeGreaterThan(0)
       expect(rows[index - 1].message_id, 'thinking and approval remain in the same reply').toBe(step.message_id)
@@ -92,12 +95,20 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
         await wire.settled()
         expect(JSON.stringify(wire.bodies), 'no thinking text in captured REST history bodies').not.toContain('P2 approval step')
         const sessionId = await sessionIdOf(page)
-        expect(wire.chunks(sessionId), 'no thinking chunks on the WebSocket').toEqual([])
-        expect(JSON.stringify(wire.sessionFrames(sessionId)), 'no thinking text in any WebSocket frame of this session').not.toContain('P2 approval step')
+        const frames = wire.frames.slice(since.frames)
+        // The wire must have captured this phase: a new page socket and frames of this session.
+        expect(wire.connections, 'the wire captured the page socket of this phase').toBeGreaterThan(since.connections)
+        expect(frames.filter(frame => frame.topic === `session:${sessionId}` || frame.topic?.startsWith(`session:${sessionId}:`) === true || frame.data?.session_id === sessionId).length, 'the wire captured frames of this session').toBeGreaterThan(0)
+        if (!stored)
+          expect(JSON.stringify(frames), 'the wire captured the reply of this turn').toContain(replyText)
+        expect(frames.filter(frame => frame.data?.type === 'thinking' && frame.data.session_id === sessionId), 'no thinking chunks on the WebSocket').toEqual([])
+        expect(JSON.stringify(frames), 'no thinking text in any captured WebSocket frame').not.toContain('P2 approval step')
         expect(restoredStep.details?.thinking?.level).toBe('none')
         expect(restoredStep.details?.thinking).not.toHaveProperty('text')
       }
       else {
+        // In these cells the thinking details read gives the live reply its stored ID.
+        await expect(reply, 'the reply has its stored ID').toHaveAttribute('data-message-id', step.message_id)
         expect(restoredStep.details?.thinking?.text).toBe(thinkingText)
         await assertStoredBox(scope, restoredStep)
         const box = boxFor(scope, restoredStep)
@@ -112,11 +123,12 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     }
 
     await checkApproval(row)
-    await checkThinking(before, row, false)
+    await checkThinking(before, row, false, { frames: 0, connections: 0 })
     const summary = state === 'pending' ? await row.locator('.chat-approval__summary').textContent() : null
     const iconSelector = state === 'pending' ? 'svg.chat-approval__icon' : `${D.icon} svg`
     const icon = await row.locator(iconSelector).innerHTML()
     await settleBeforeReload(capture)
+    const mark = { frames: wire.frames.length, connections: wire.connections }
     await page.reload()
     await expect(scope.locator(SEL.textarea)).toBeVisible()
     const restored = scope.locator(`${state === 'pending' ? SEL.card : D.row}[data-message-id="${id}"]`)
@@ -128,6 +140,6 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
     const restoredCall = after.find(item => item.message_id === id)
     expect(restoredCall?.metadata.approval).toEqual(call.metadata.approval)
     expect(after.find(item => item.message_id === step.message_id)).toEqual(step)
-    await checkThinking(after, restored, true)
+    await checkThinking(after, restored, true, mark)
   })
 }
