@@ -191,7 +191,9 @@ test('two thinking steps keep response identity and tool order live and after re
   await reloadThinking(page, capture, scope)
   await expect(scope.locator(T.box)).toHaveCount(CELL === 'off' ? 0 : 2)
   // In the off cell the box count is 0 before the history read draws the tool rows, so wait for the order.
+  // The order skips boxes that are not text, so count the boxes again once the history read is drawn.
   await expect.poll(ordered).toEqual(expected)
+  await expect(scope.locator(T.box)).toHaveCount(CELL === 'off' ? 0 : 2)
 })
 
 test('sensitive argument split across thinking chunks: REST masks it and after-step sends markers only', async ({ page, capture, thinkingWire: wire }) => {
