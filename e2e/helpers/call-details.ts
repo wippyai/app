@@ -163,15 +163,16 @@ export async function openDetailsChat(page: Page, capture: Capture, agent: strin
       const host = await wippy.host()
       host.startChat(agent.start_token, { sidebar: false })
     })
-    await expect(page.locator(SEL.textarea)).toBeVisible()
+    // The demo page and the chat route load slower in Firefox; use the same wait as openToolApprovalChat.
+    await expect(page.locator(SEL.textarea)).toBeVisible({ timeout: 15_000 })
   }
   else {
     await page.goto('/session-forms-demo')
     const card = page.frameLocator(pageIframeSelector('app.views:session-forms-demo')).locator('.rounded-lg').filter({ hasText: agent })
-    await expect(card).toHaveCount(1)
+    await expect(card).toHaveCount(1, { timeout: 15_000 })
     await page.waitForLoadState('networkidle')
     await card.getByRole('button', { name: /start chat/i }).click()
-    await expect(page.locator(SEL.textarea)).toBeVisible()
+    await expect(page.locator(SEL.textarea)).toBeVisible({ timeout: 15_000 })
   }
   await page.waitForLoadState('networkidle')
   const capabilities = await sessionCapabilities(page)
