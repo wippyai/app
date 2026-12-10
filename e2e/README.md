@@ -309,7 +309,8 @@ and remove `WIPPY_OVERRIDES`: Session 0.7.0 has no `session_show_tool_details`
 entry, and the runtime stops the boot on an override for a missing entry.
 Pin `wippy/session` to 0.7.0 as the table says, launch, and run
 with `TOOL_APPROVAL_CELL=old-session`. Restore the lock afterwards
-(`git checkout -- wippy.lock`). `pnpm test:e2e:tool-approval -- --list` shows the
+(`git checkout -- wippy.lock`), then run `wippy install --refresh wippy/session`
+so that the unpacked Session matches the lock again. `pnpm test:e2e:tool-approval --list` shows the
 tests of the three files without running them.
 
 | Scenario of EE2-2713 | Test (title starts with) | Cell |
@@ -611,7 +612,22 @@ $env:CALL_DETAILS_CELL = 'current'
 $env:E2E_THINKING_CELL = 'live'
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
 pnpm exec playwright test e2e/details-measure.spec.ts --project=chromium --workers=1
-``` The default is `current`. Set
+```
+
+The default config runs Chromium only. `details-measure.spec.ts` also runs in
+Firefox and WebKit through `playwright.browsers.config.ts`, which adds both
+projects to the default config. Install the browsers once with
+`pnpm exec playwright install firefox webkit`, then run:
+
+```powershell
+pnpm test:e2e:browsers e2e/details-measure.spec.ts --project=firefox --workers=1
+pnpm test:e2e:browsers e2e/details-measure.spec.ts --project=webkit --workers=1
+```
+
+In WebKit the forced-colors test U72-65 skips, because WebKit does not force
+colors under emulation.
+
+The default `CALL_DETAILS_CELL` is `current`. Set
 `TOOL_APPROVAL_DEV_FIXTURES=true` in both the runtime and Playwright processes.
 Tests sign in through the Demo facade and reuse the approval and capture
 helpers. They never navigate directly to the Host dev server.
@@ -623,20 +639,22 @@ Restart the runtime after Lua or YAML changes.
 
 | Cell | Session workspace layer | Facade URL | Package parameter |
 |---|---|---|---|
-| `current` | `--config .wippy.yaml`, plus `--config <workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `session_show_tool_details=full` |
+| `current` | `--config <absolute Demo .wippy.yaml>`, plus `--config <absolute workspace.yaml>` for an unpublished Session | `http://localhost:5173` | `session_show_tool_details=full` |
 | `switch-off` | Same layers as `current` | `http://localhost:5173` | `session_show_tool_details=none` |
 | `old-host` | Same layers as `current` | `https://web-host.wippy.ai/webcomponents-1.0.72` | `session_show_tool_details=full` |
-| `old-session` | `--config .wippy.yaml` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | None: Session 0.7.4 has no `session_show_tool_details` entry |
+| `old-session` | `--config <absolute Demo .wippy.yaml>` only, with Session 0.7.4 pinned in `wippy.lock` | `http://localhost:5173` | None: Session 0.7.4 has no `session_show_tool_details` entry |
 
 Without a workspace file, the cells use Session 0.8.0 from `wippy.lock`. To
 test an unpublished Session, supply a workspace file (`<workspace.yaml>`) that
 replaces `wippy/session` with the `src` directory of the Session checkout under
 test. The old-session cell needs Session 0.7.4: set the `wippy/session`
 `version` in `wippy.lock` to `0.7.4`, run `wippy install --refresh wippy/session`
-and then `make.bat prepare-e2e` before the launch, and restore the lock afterwards
-(`git checkout -- wippy.lock`, then `make.bat prepare-e2e` again). The runtime
+and then `make.bat prepare-e2e` before the launch. Restore the lock afterwards
+(`git checkout -- wippy.lock`), run `wippy install --refresh wippy/session` and
+then `make.bat prepare-e2e` again. `prepare-e2e` copies the lock but installs
+nothing, so without the install the unpacked Session stays at 0.7.4. The runtime
 reads the copy of the lock in `.local/e2e-runtime-tmp`, which `prepare-e2e`
-writes, and `e2e/check-vendor.cjs` reads the lock in the Demo root.
+writes. `e2e/check-vendor.cjs` compares that copy with the lock in the Demo root.
 The old-host version is fixed at
 1.0.72. Its check excludes only the exact login stylesheet URLs read from
 `src/app/api/login.jet` and `static/login.html`, and rejects local Host bundles.
@@ -648,7 +666,9 @@ node e2e/check-vendor.cjs session
 ```
 
 The check compares the unpacked vendor digest with the locked version and fails
-with an instruction to run `wippy install` when they differ. The old-session
+with an instruction to run `wippy install` when they differ. It also compares the
+copy of the lock in `.local/e2e-runtime-tmp` with the root lock and fails with an
+instruction to run `make.bat prepare-e2e` when they differ. The old-session
 test repeats the check before browser setup.
 
 Set the runtime environment before launching a call-details cell:
@@ -657,19 +677,22 @@ Set the runtime environment before launching a call-details cell:
 $env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
 ```
 
-Use the Wippy binary from the prerequisites with these common arguments:
+Start the Wippy binary from the prerequisites in `.local/e2e-runtime-tmp`,
+which `make.bat prepare-e2e` writes. That folder has no `.wippy.yaml`, so pass
+the Demo `.wippy.yaml` with its absolute path. The common arguments are:
 
 ```text
-run -c --config .wippy.yaml
+run -c --config <absolute Demo .wippy.yaml>
 --profile tool-approval-fixtures
 -o wippy.facade:fe_mode:default=compat
 -o wippy.facade:render_engine:default=iframe
 -o app:gateway:addr=:8097
 -o wippy.facade:fe_facade_url:default=<facade URL from the table>
--o wippy.session:session_show_tool_details:default=full
 ```
 
-To test an unpublished Session, add `--config <workspace.yaml>` after the first
+Add the package parameter of the cell from the table, if it has one.
+
+To test an unpublished Session, add `--config <absolute workspace.yaml>` after the first
 config for all cells except `old-session`. Keep `TOOL_APPROVAL_DEV_FIXTURES=true` in the
 instance environment and use the package parameter from the table. The local `.env` endpoint
 settings must agree with the port override: `APP_PORT=8097`,
@@ -686,7 +709,8 @@ Session 0.7.4 has none of these settings. Published Session 0.8.x has only
 environment variable `SESSION_SHOW_TOOL_DETAILS` still overrides it on 0.8.x.
 An unused environment variable has no effect, but every `-o` override must name
 an entry that exists. Recorded Session 0.7.4 availability and upgrade-seed runs
-booted with the former environment variable `SESSION_SHOW_TOOL_DETAILS=full`.
+booted with the environment variable `SESSION_SHOW_TOOL_DETAILS=full`, which
+Session 0.7.4 does not read.
 Those runs establish boot compatibility only; they do not verify environment
 override behavior on the current Session.
 The current-cell capability check requires the effective visibility from the table.
@@ -701,6 +725,10 @@ pnpm test:e2e:call-details --list
 pnpm exec playwright test e2e/call-details.spec.ts --project=chromium --workers=1
 pnpm exec playwright test e2e/call-details-visual.spec.ts --project=chromium --workers=1
 ```
+
+To run a call-details file in Firefox or WebKit, use `playwright.browsers.config.ts`
+(see the measure commands above), for example
+`pnpm test:e2e:browsers e2e/call-details.spec.ts --project=firefox --workers=1`.
 
 With pnpm, pass `--list` directly. An extra `--` before it makes Playwright
 treat the option as a positional argument and can start live tests. Listing
@@ -865,15 +893,17 @@ run -c --config <absolute Demo .wippy.yaml> --config <absolute cell workspace co
   -o wippy.facade:render_engine:default=iframe
   -o wippy.facade:fe_facade_url:default=http://localhost:5173
   -o wippy.session:title_function_id:default=app.attention_e2e:title
-  -o wippy.session:session_show_tool_details:default=full
 ```
+
+Add the package parameter of the cell from the table below, if it has one.
 
 The workspace config sets the cell's Attention value (see below). It can also
 replace the Session or agent with an unpublished build. Without a replacement,
 the current modules are Session 0.8.0 and agent 0.5.17 from `wippy.lock`. The
 Session 0.7.4 cells and `agent-old` need the older version pinned in
 `wippy.lock`, `wippy install --refresh <module>` and `make.bat prepare-e2e`
-before the launch; restore the lock and run `prepare-e2e` again afterwards.
+before the launch. Afterwards, restore the lock, run `wippy install --refresh <module>`
+again, and then run `prepare-e2e`.
 The coordinator retains the database and encryption key across each seed/verify pair.
 No test edits a database directly.
 The first config is this checkout's `.wippy.yaml`, which declares the fixture
@@ -894,7 +924,8 @@ profile. The prepared runtime does not copy that file.
 Before launching `session074` or `upgrade-seed`, run
 `node e2e/check-vendor.cjs session` from the Demo root. Before `agent-old`, run
 `node e2e/check-vendor.cjs agent`. The main phase repeats the applicable check
-before browser setup. A mismatch fails with an instruction to run `wippy install`.
+before browser setup. A vendor mismatch fails with an instruction to run `wippy install`,
+and a stale lock copy in `.local/e2e-runtime-tmp` with an instruction to run `make.bat prepare-e2e`.
 
 Hosts 1.0.72 and 1.0.73 have no availability notice renderer. Their tests
 require the stored notice and model note, and expect no notice DOM. Public
@@ -1208,7 +1239,7 @@ Run compatibility cells separately with `E2E_THINKING_PHASE=main` and
 
 | `E2E_THINKING_PEER` | Spec and coordinator setup |
 | --- | --- |
-| `old-session` | `thinking-old-session.spec.ts`. Pin and install Session 0.8.0 with no Session workspace replacement. Use the thinking Host and llm. The spec checks the installed vendor digest and missing thinking capability. Answers and calls must work without thinking boxes. |
+| `old-session` | `thinking-old-session.spec.ts`. Pin and install Session 0.8.0 with no Session workspace replacement. Of the Session details settings, pass only `-o wippy.session:session_show_tool_details:default=full`, and keep the other arguments of the live cell: Session 0.8.0 has no thinking or viewer-check entry, and the runtime stops the boot on an override for a missing entry. Use the thinking Host and llm. The spec checks the installed vendor digest and missing thinking capability. Answers and calls must work without thinking boxes. |
 | `old-host` | `thinking-old-host.spec.ts`. Use the thinking Session and llm, with facade URL `https://web-host.wippy.ai/webcomponents-1.0.74`. Use the live cell's runtime settings. Provider thinking must be ignored, while answers, calls, approvals and the existing `think demo` tag box work. |
 
 ## Phase 3 viewer check

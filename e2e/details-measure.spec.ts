@@ -595,8 +595,9 @@ test('U72-28 tool-row caret rotates 180 degrees only while open', async ({ page,
 })
 
 test.describe('coarse pointer', () => {
-  test.skip(({ browserName }) => browserName !== 'chromium', 'Firefox and WebKit do not provide the required coarse-pointer emulation')
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  // Playwright supports isMobile only in Chromium and WebKit, so Firefox runs with hasTouch only.
+  // The test asserts (pointer: coarse) and the absence of hover styling in each browser.
+  test.use({ hasTouch: true, isMobile: async ({ browserName }, use) => use(browserName !== 'firefox'), viewport: { width: 390, height: 844 } })
   test('U72-27 U72-30 coarse-pointer target is 44 px and a tap does not apply hover styling', async ({ page, capture }) => {
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
     expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false)
@@ -764,7 +765,10 @@ test('U72-46 opened panel has a computed 32 rem limit and internal scrolling', a
 
 for (const theme of ['light', 'dark'] as const) {
   test(`U72-65 forced colors expose a 1 px solid key-hint border in ${theme}`, async ({ page, capture, browserName }) => {
-    test.skip(browserName !== 'chromium', 'forced-colors measurement requires Chromium emulation')
+    // Under emulation WebKit matches (forced-colors: active) but does not force colors, so the
+    // transparent border stays transparent (alpha 0 in light and dark). Safari has no forced
+    // colors mode.
+    test.skip(browserName === 'webkit', 'WebKit does not force colors under forced-colors emulation')
     await openDetailsChat(page, capture)
     await useTheme(page, theme)
     await page.emulateMedia({ forcedColors: 'active' })
