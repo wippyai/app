@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test'
 import type { ThinkingRow } from './helpers/thinking'
-import { approvalState, assertRow, D } from './helpers/call-details'
+import { approvalState, assertRow, D, sessionIdOf } from './helpers/call-details'
 import { assertStoredBox, boxFor, CELL, expect, gate, history, openThinkingChat, SEL, settleBeforeReload, T, test } from './helpers/thinking'
 import { settle } from './helpers/tool-approval'
 
@@ -91,6 +91,9 @@ for (const state of ['pending', 'approved', 'denied', 'denied-reason', 'expired'
         expect(JSON.stringify(rows)).not.toContain('P2 approval step')
         await wire.settled()
         expect(JSON.stringify(wire.bodies), 'no thinking text in captured REST history bodies').not.toContain('P2 approval step')
+        const sessionId = await sessionIdOf(page)
+        expect(wire.chunks(sessionId), 'no thinking chunks on the WebSocket').toEqual([])
+        expect(JSON.stringify(wire.sessionFrames(sessionId)), 'no thinking text in any WebSocket frame of this session').not.toContain('P2 approval step')
         expect(restoredStep.details?.thinking?.level).toBe('none')
         expect(restoredStep.details?.thinking).not.toHaveProperty('text')
       }
