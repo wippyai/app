@@ -105,11 +105,15 @@ test('FC-1 a facade configuration change reaches the Host after a reload, not in
   expect(await readHostAttention(page), 'open page keeps the configuration of its load').toEqual(before)
   expect(changedResponses, 'open page made no configuration request').toBe(0)
 
+  // A reload cancels any fetch still in flight, also the Host's public Iconify icon request,
+  // and WebKit reports a cancelled cross-origin fetch as an access control error. Wait first.
+  await capture.settled(300, 15_000, true)
   await page.reload()
   await expect.poll(() => changedResponses, { message: 'reload read the configuration again' }).toBeGreaterThan(0)
   await expect.poll(() => readHostAttention(page), { message: 'Host uses the changed configuration after the reload' }).toEqual(changed)
 
   await page.unroute(CONFIG_URL, serveChanged)
+  await capture.settled(300, 15_000, true)
   await page.reload()
   await expect.poll(() => readHostAttention(page), { message: 'Host uses the served configuration again' }).toEqual(before)
 })

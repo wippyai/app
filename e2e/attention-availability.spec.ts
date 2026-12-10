@@ -58,6 +58,7 @@ import {
 import { expect, test } from './helpers/attention-capture'
 import { openAttentionParent } from './helpers/attention-parent'
 import { allowAttentionConnectionLoss } from './helpers/capture'
+import { allowIsolatedWorkflowPage } from './helpers/isolated-workflow-page'
 import { getHostRealm } from './helpers/login'
 import { expectNoPrivateInFrames, expectNoPrivateValues, liveReplyText, subscribePrivateObserver, watchPrivateFrames } from './helpers/private-observer'
 import { sessionCapabilities } from './helpers/tool-approval'
@@ -703,8 +704,11 @@ test('E15 a tool result keeps the original surface after another surface declare
   await second.close()
 })
 
-test('E15 a delegation result keeps the submitting turn surface', async ({ page, context }) => {
+test('E15 a delegation result keeps the submitting turn surface', async ({ page, context, capture }) => {
   currentHost()
+  // The session is protected, so the delegation's Workflow state page runs isolated in both
+  // tabs and cannot load its data (EE2-2915).
+  allowIsolatedWorkflowPage(capture)
   const { composer } = await boot(page)
   const first = await inventory(page, composer)
   const second = await context.newPage()
