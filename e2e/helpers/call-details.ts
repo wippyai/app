@@ -417,13 +417,14 @@ export async function reloadRow(page: Page, capture: Capture, scope: Scope, row:
 }
 
 export type ApprovalState = 'pending' | 'approved' | 'denied' | 'denied-reason' | 'expired' | 'auto' | 'cancelled' | 'superseded'
-export async function approvalState(page: Page, capture: Capture, state: ApprovalState) {
-  const scope = await openDetailsChat(page, capture, state === 'expired' ? AGENTS.expiry : AGENTS.standard)
-  await sendMessage(scope, `${state === 'auto' ? 'grant tool' : 'approve one'} #${newTag()}`)
+export async function approvalState(page: Page, capture: Capture, state: ApprovalState, setup?: { scope: Scope, phrase: string }) {
+  const scope = setup?.scope ?? await openDetailsChat(page, capture, state === 'expired' ? AGENTS.expiry : AGENTS.standard)
+  const tag = newTag()
+  await sendMessage(scope, `${setup?.phrase ?? (state === 'auto' ? 'grant tool' : 'approve one')} #${tag}`)
   const card = cards(scope).first()
   await expect(card).toBeVisible()
   if (state === 'pending')
-    return { scope, row: card }
+    return { scope, row: card, tag }
   if (state === 'approved') {
     await approveWhenArmed(card)
   }
@@ -452,7 +453,7 @@ export async function approvalState(page: Page, capture: Capture, state: Approva
   const decision = state === 'denied-reason' ? 'denied' : state
   const row = scope.locator(`${D.row}[data-decision="${decision}"]`).last()
   await expect(row).toBeVisible()
-  return { scope, row }
+  return { scope, row, tag }
 }
 
 /** Recovery-only states. All other traffic uses the real facade connection. */

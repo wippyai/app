@@ -252,6 +252,18 @@ local function handler(contract_args: any): any
         end
         return reply(answer)
     end
+    if scenario == "think approve one" or scenario == "think grant tool" then
+        if done == 0 or (scenario == "think grant tool" and done == 1) then
+            local step = done + 1
+            return thinking(round(string.format("Thinking approval request %d %s.", step, tag), {
+                { tool = SEND_INVOICE_TOOL, arguments = { invoice = record("thinking-approval", step) } },
+            }), {
+                string.format("P2 approval step %d first %s.", step, tag),
+                string.format(" P2 approval step %d last %s.", step, tag),
+            }, "text", "300ms")
+        end
+        return reply(answer)
+    end
     if scenario == "think secret" then
         if done == 0 then
             return round("", { { tool = MASKED_EMAIL_TOOL, arguments = { email = "b3-writeonly-41c9@example.test", label = "Public contact" } } })

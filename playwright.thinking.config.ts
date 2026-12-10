@@ -11,7 +11,7 @@ if (!['main', 'visual'].includes(phase))
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: peer !== 'current' ? `**/thinking-${peer}.spec.ts` : phase === 'visual' ? '**/thinking-visual.spec.ts' : '**/thinking.spec.ts',
+  testMatch: peer !== 'current' ? `**/thinking-${peer}.spec.ts` : phase === 'visual' ? '**/thinking-visual.spec.ts' : ['**/thinking.spec.ts', '**/thinking-approval-reload.spec.ts'],
   outputDir: './test-results/thinking',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,

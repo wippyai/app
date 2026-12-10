@@ -719,7 +719,10 @@ entries:
       - id: wippy.session.traits:call_details
         context:
           thinking: full
+      - id: wippy.session.traits:steering
       - id: wippy.session.traits:tool_approval
+        context:
+          timeout_seconds: 30
       - id: app.tool_approval_demo:fixture_tools
 
   - name: thinking_summary_agent

@@ -1185,6 +1185,8 @@ and use it to identify answers, thinking and tool arguments.
 | `think withheld` | An empty thinking chunk and withheld metadata, then an answer. |
 | `no thinking` | An answer with no thinking evidence. |
 | `think steps` | Thinking, lookup, thinking, lookup, then an answer. |
+| `think approve one` | Thinking and a tagged reply, then one invoice call that needs approval. |
+| `think grant tool` | Two steps with thinking and an invoice call each. Approve all grants the tool, so the second call is auto-approved. |
 | `think big` | Exactly 102400 UTF-8 bytes in 100 chunks, 50 lookup calls, then an answer. |
 | `think inject` | Literal HTML, script and artifact tags, U+202E, U+200D and Markdown, then an answer. |
 | `think slow` | Two chunks with a 20-second pause after each, so Stop can interrupt capture. |
@@ -1233,6 +1235,30 @@ under `test-results/thinking`. It checks DOM state before each capture and
 masks timer, duration-label and message-time text. Captures include hidden,
 summary, full, withheld, not-captured, running, stopped and error states.
 Screenshots are review artifacts, not approved baseline comparisons.
+
+`thinking-approval-reload.spec.ts` covers T10-26 in `live`, `after-step` and
+`off` with the current peer and main phase. It reloads pending, approved,
+denied, denied with reason, expired, auto-approved, cancelled and superseded
+approvals. Each approval follows provider thinking in the same reply. The
+full-thinking fixture has steering and a 30-second approval timeout. The tests
+check the approval state, label and icon before and after reload. Full cells
+also check the step's thinking text and its position before the approval.
+The off cell checks that thinking boxes and text are absent from the DOM and
+REST history. Summary and compatibility cells skip this spec.
+
+Prepare the updated fixtures with `make.bat prepare-e2e`, then restart the
+matching run-card instance. From the Demo root, run
+against that instance with the existing admin credentials:
+
+```powershell
+$env:WIPPY_URL = 'http://127.0.0.1:8097'
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:E2E_THINKING_PEER = 'current'
+$env:E2E_THINKING_PHASE = 'main'
+$env:E2E_THINKING_CELL = 'live' # full/live; instance th-live
+npx --no-install playwright test -c playwright.thinking.config.ts e2e/thinking-approval-reload.spec.ts
+# Repeat with after-step (full/after_step; th-after-step) and off (none/live; th-off).
+```
 
 Run compatibility cells separately with `E2E_THINKING_PHASE=main` and
 `E2E_THINKING_CELL=live`:
@@ -1297,6 +1323,18 @@ config replaces the projects. Run output goes to
 screenshots to `test-results/viewer-check/<browser>-<admin|user>.png`.
 The audit test reads the running cell log after requests settle and polls
 for each owner's record for up to 10 seconds.
+
+## Facade import map error
+
+`facade-import-map-error.spec.ts` (G1-29) runs in the default suite. After
+sign-in it answers `import-map.json` with HTTP 503 and reloads. It checks that
+the facade shows the error page "Failed to load import map" with the URL and
+the status, and that the browser never requests the Host bundle.
+
+The check needs a facade with the import map error fix (wippyai/framework#327).
+Until a facade release has it, replace `wippy/facade` in a workspace file with
+a framework checkout that has the fix. With an older facade the test skips and
+names the reason.
 
 ## Adding tests
 
