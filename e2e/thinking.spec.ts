@@ -469,7 +469,7 @@ test('newer details_revision clears thinking and a late REST response cannot res
 
 test('token rotation clears loaded text until the new authentication generation reads REST', async ({ page, capture, thinkingWire: wire }) => {
   test.skip(SETTINGS.level !== 'full', 'token text invalidation needs a full cell')
-  test.fixme(true, 'Known Host gap, owner decision pending: the full Host applies only the token of the first config. A later parent set-config token does not reach the auth store (setup-app.ts), and the chat store keeps one session manager for the page.')
+  test.fixme(true, 'Accepted Host limit (owner decision of 2026-12-10): the full Host applies only the token of the first config. A later parent set-config token does not reach the auth store (setup-app.ts), and the chat store keeps one session manager for the page.')
   const scope = await openThinkingChat(page, capture, wire)
   const { rows, sessionId } = await runPhrase(page, scope, 'think text')
   const row = rows.find(row => row.type === 'assistant')!
