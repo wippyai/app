@@ -3,8 +3,8 @@ directories:
     src: ./src
 modules:
     - name: keeper/keeper
-      version: 0.5.123
-      hash: 07726d6cc499bcb3dc7994e24ba6cc3f9e03f03bbe53c7077f4029735e9f1253
+      version: 0.5.124
+      hash: baa8473828f10b7d3bc3276b50c42d77cfb81c97fbc118e3bf0253f5c38da02c
     - name: userspace/contract
       version: 0.4.1
       hash: c154e2cc11ca94ddd368307aced96cfbbd411a58e74e46339d50b4a9befc1d65
@@ -15,20 +15,20 @@ modules:
       version: 0.1.9
       hash: b0cc8d47a557efda2c140752e0cba80a07260b2d74f0281ca3310183a52f9756
     - name: wippy-swiss/chartjs
-      version: 0.3.0
-      hash: 5631fb6f9bd7910773fe3580d7755c9a57d1293036a2683efeba9809f76679a4
+      version: v0.3.1
+      hash: d3b6d59f745c996f66d3a0fa2ec712a33835daabdc1a55c5e2e0508037c36fbb
     - name: wippy-swiss/markdown
-      version: 0.3.0
-      hash: c1627da428b28c7110d029235224806a632130151c80a4c36968ec9b1feaca62
+      version: v0.3.1
+      hash: 5233b6fa6650f0e7ed245c993114c3483395241250483a43b8ddc66ba4155353
     - name: wippy-swiss/mermaid
-      version: 0.3.0
-      hash: b2c88f2ba9b6da92f4e98f1f5bf8bdbc82c9362d4b708c6a5925773a92341013
+      version: v0.3.1
+      hash: 691398047b6e5459ce73ce1606ed3a3b57a80a327411e58c5c6b407504ed5f78
     - name: wippy-swiss/voice
-      version: 0.3.0
-      hash: 728b2ddf6f26d4208cc60ff9f578dce44fe41b5a4a5caa9a19637f16fe27077f
+      version: v0.3.1
+      hash: 853c3e5b5d256676a73fe194e67419c66fafc34eb352e80ec36ce822b9cf52ec
     - name: wippy/agent
-      version: 0.5.18
-      hash: 972089b9b33a83a2d2fc4e991114f73cd6c150896afd8465c9fd7e9701e176f7
+      version: 0.5.19
+      hash: 6c683c57927f047187327ee17320aa2a890b270ffbd6221a60cc765df53b4463
     - name: wippy/bootloader
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
@@ -36,11 +36,11 @@ modules:
       version: 0.7.41
       hash: 821ca6d965fee258028fe89779affb8d70c4a6cbc5a04781f7d48334bbb1b823
     - name: wippy/facade
-      version: 0.6.58
-      hash: e936ae0caadcb86c1ed9616fdf63d939659126b96d7ab3d6bc4a3d06c91e2998
+      version: 0.6.60
+      hash: 7e2f35365cda8b8071e386bb19dae7893eab0e7f2f91ee8048e155c1a03e5c0b
     - name: wippy/llm
-      version: 0.5.31
-      hash: ba35ac8157c34c31ec6157098d356bb31de0739a6a6f49f8ca3ddc9af29b9085
+      version: 0.5.32
+      hash: 8ec18342e1958f8f02f6e51269edb5d79f328210910a6e98511509b2fed50bb4
     - name: wippy/migration
       version: 0.3.26
       hash: cf4848ad3f8ba8d31d944b2f3a7274bc2b7cf2888dd80f0db63b2c71a85f89c1
@@ -51,8 +51,8 @@ modules:
       version: 0.4.3
       hash: f636859979e88b23647a78fb9aa8a553799de18750b0fb5fb085cbe21542c86c
     - name: wippy/session
-      version: 0.9.0
-      hash: 8b7321a4d30845dcde84d1094ead0ed94271a1f5a521a4cabab6c76bbd163bad
+      version: 0.9.3
+      hash: 9298a735f92f5316baa97a0a41cee7186fd24ccc8030d4be7337422fdb9fa2e3
     - name: wippy/session-util
       version: 0.0.1
       hash: df4ea7121356a32bb2ca02618a2027408a337e93ab5ecb272d0e6e977f9c101d
@@ -66,7 +66,7 @@ modules:
       version: 0.3.28
       hash: e854354218d5481e21bca2b698877a475e1bc36fa47e345bd3a3a069ea19d7ac
     - name: wippy/views
-      version: 0.5.15
-      hash: 9f7a7aa550786bc1f2b2f7a4de14c0c6f88421ca8663b7be2cd180845ed57b2d
+      version: 0.5.16
+      hash: 2ce8ca0e57446278b72d73e64b5151ceb889ad09178ed702f91bf0356937b07e
 options:
     unpack_modules: true
