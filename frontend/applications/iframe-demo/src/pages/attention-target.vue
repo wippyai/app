@@ -80,6 +80,6 @@ const side = computed<'left' | 'right'>(() => route.params.side === 'right' ? 'r
   block-size: 100%;
   min-block-size: 12rem;
   overflow: hidden;
-  background: var(--p-surface-0);
+  background: var(--p-content-background);
 }
 </style>

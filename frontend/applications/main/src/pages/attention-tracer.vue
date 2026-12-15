@@ -85,14 +85,14 @@ onMounted(async () => {
   flex-direction: column;
   block-size: 100%;
   min-block-size: 0;
-  background: var(--p-surface-0);
+  background: var(--p-content-background);
 }
 
 .attention-tracer__header {
   display: grid;
   gap: 0.25rem;
   padding: 1rem;
-  border-block-end: 1px solid var(--p-surface-200);
+  border-block-end: 1px solid var(--p-content-border-color);
 }
 
 .attention-tracer__grid {

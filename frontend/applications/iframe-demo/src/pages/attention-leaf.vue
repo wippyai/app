@@ -86,7 +86,7 @@ function recordKey(event: KeyboardEvent) {
   inline-size: 100%;
   block-size: 100%;
   min-block-size: 12rem;
-  background: var(--p-surface-0);
+  background: var(--p-content-background);
 }
 
 .attention-leaf--left {
