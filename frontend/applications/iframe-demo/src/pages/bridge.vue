@@ -50,14 +50,14 @@ const childSrcdoc = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <style>
-  :host, html, body { margin: 0; padding: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #f9fafb; color: #111; }
+  :host, html, body { margin: 0; padding: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: var(--p-content-background); color: var(--p-text-color); }
   body { padding: 12px; box-sizing: border-box; }
-  h2 { font-size: 13px; margin: 0 0 6px; color: #374151; }
+  h2 { font-size: 13px; margin: 0 0 6px; color: var(--p-text-color); }
   .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
   button { padding: 4px 10px; font-size: 12px; background: #6366f1; color: white; border: none; border-radius: 4px; cursor: pointer; }
   button:hover { background: #4f46e5; }
   input { font-size: 12px; padding: 3px 6px; border: 1px solid #d1d5db; border-radius: 4px; flex: 1; }
-  pre { font: 11px ui-monospace, monospace; background: #f3f4f6; padding: 6px; border-radius: 4px; max-height: 100px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  pre { font: 11px ui-monospace, monospace; background: var(--p-content-hover-background); padding: 6px; border-radius: 4px; max-height: 100px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
   .ok { color: #059669; } .err { color: #dc2626; }
 </style>
 </head>
@@ -71,7 +71,7 @@ const childSrcdoc = `<!doctype html>
   <span id="result" data-testid="child-request-result"></span>
 </div>
 <div class="row">
-  <span style="font-size: 12px; color: #6b7280;">Parent calls 'add' / 'parent-fire' on me. Log:</span>
+  <span style="font-size: 12px; color: var(--p-text-muted-color);">Parent calls 'add' / 'parent-fire' on me. Log:</span>
 </div>
 <pre id="log">waiting for boot...</pre>
 <script type="module">
@@ -259,7 +259,7 @@ onUnmounted(() => {
         resource-id="bridge-demo-child"
         resource-type="page"
         auto-height="true"
-        style="display: block; width: 100%; min-height: 240px; border: 1px solid #e5e7eb; border-radius: 4px;"
+        style="display: block; width: 100%; min-height: 240px; border: 1px solid var(--p-content-border-color); border-radius: 4px;"
       />
     </section>
 
