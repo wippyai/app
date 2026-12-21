@@ -11,7 +11,6 @@ import {
   newTag,
   openToolApprovalChat,
   recordName,
-  resultText,
   sendMessage,
   sessionIdOf,
   settle,
@@ -25,16 +24,7 @@ test.skip(!FIXTURES_ON, FIXTURES_SKIP_REASON)
 test.skip(CELL !== 'current', cellSkipReason('current'))
 test.describe.configure({ timeout: 90_000 })
 
-test('A. defaults refuse a package artifact in a protected session', async ({ page, capture }) => {
-  test.skip(ISOLATION_OFF, 'requires default isolation: omit E2E_ISOLATION_OFF and both off overrides (see e2e/README.md)')
-  const scope = await openToolApprovalChat(page, capture, AGENTS.standard)
-  await sendMessage(scope, `make package #${newTag()}`)
-  await expect(scope.getByText('Package check finished.', { exact: true })).toBeVisible({ timeout: 30_000 })
-  const sessionId = await sessionIdOf(page)
-  await expectRows(page, sessionId, 'the package tool result contains the Session isolation refusal', rows =>
-    rows.some(row => row.metadata?.function_name === 'make_package' && resultText(row).includes('isolation_required:')))
-  await expect(scope.locator(PACKAGE_COMPONENT)).toHaveCount(0)
-})
+// Default isolation is covered by isolation-registry.spec.ts.
 
 test('B. off mounts a package artifact with working reaction buttons', async ({ page, capture }) => {
   test.skip(!ISOLATION_OFF, 'requires E2E_ISOLATION_OFF=1 and both Host and Session isolation overrides set to off (see e2e/README.md)')

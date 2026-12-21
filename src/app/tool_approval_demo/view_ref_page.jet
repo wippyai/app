@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>View reference fixture</title>
+<!-- A registered page loads the proxy itself, as the wippy/dataflow state
+     page does through its view.resource entry. The Host rewrites this legacy
+     URL to its own proxy.js. -->
+<script src="https://front.wippy.ai/proxy.js"></script>
+</head>
+<body>
+<p id="view-ref-state" data-view-ref="loading">Loading the signed-in user</p>
+<script>
+(async () => {
+  const state = document.getElementById('view-ref-state')
+  const show = (value, text) => {
+    state.dataset.viewRef = value
+    state.textContent = text
+  }
+  if (typeof window.getWippyApi !== 'function') {
+    show('no-api', 'No page API')
+    return
+  }
+  try {
+    const instance = await window.getWippyApi()
+    const response = await instance.api.get('/api/v1/user/me')
+    show(response.status === 200 ? 'signed-in' : `status-${response.status}`, 'The page API is signed in')
+  }
+  catch (error) {
+    show('refused', 'The page API is not signed in')
+  }
+})()
+</script>
+</body>
+</html>

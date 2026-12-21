@@ -483,9 +483,17 @@ local function handler(contract_args: any): any
     end
 
     -- Finish after the tool result, including an isolation_required refusal.
-    if scenario == "make package" then
+    local package_variants = {
+        ["make package"] = "registry",
+        ["make unknown package"] = "unknown",
+        ["make onclick package"] = "onclick",
+        ["make extra prop package"] = "extra_prop",
+        ["make page reference"] = "view_ref",
+    }
+    if package_variants[scenario] then
         if done == 0 then
-            return round("", { { tool = MAKE_PACKAGE_TOOL, arguments = { tag = tag } } })
+            return round("", { { tool = MAKE_PACKAGE_TOOL,
+                arguments = { tag = tag, variant = package_variants[scenario] } } })
         end
         return reply("Package check finished.")
     end
