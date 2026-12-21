@@ -458,7 +458,7 @@ prepared. The package phrases call `make_package`, then reply
 | `make page reference` | a `view_ref` to the registered Jet page `app.tool_approval_demo:view_ref_page` |
 
 `isolation-registry.spec.ts` checks default isolation. It needs Web Host
-1.0.78 and Session 0.9.10 or later:
+1.0.78 and Session 0.9.11 or later:
 
 - D: the registered tag mounts and its reaction buttons work.
 - E: the unregistered tag shows the isolation notice.
