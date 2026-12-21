@@ -442,6 +442,40 @@ test never reads the rows of another. The specs wait for events on screen and
 in the stored rows. The only long wait is test 7, which waits for the Session's
 own 30 second expiry with a 90 second bound.
 
+### Agent content isolation off
+
+`isolation-off.spec.ts` uses the tool approval fixtures and the protected
+`app.tool_approval_demo:agent`. It needs Web Host 1.0.77 and Session 0.9.9
+or later, with the registered reaction-bar bundle prepared. The `make package`
+phrase calls `make_package`, then replies `Package check finished.` even if
+the Session refused the artifact.
+
+For off mode, add both overrides to the coordinator's Demo boot command:
+
+```text
+-o wippy.facade:tool_approval:default={"isolateAgentContent":"off"}
+-o wippy.session:isolate_agent_content:default=off
+```
+
+The facade requirement passes the JSON as the Host's `toolApproval` config.
+The Session requirement controls package refusal at write time. Keep the
+checkout's port and environment settings consistent with its run card.
+Then run only this spec against that instance:
+
+```powershell
+$env:TOOL_APPROVAL_DEV_FIXTURES = 'true'
+$env:TOOL_APPROVAL_CELL = 'current'
+$env:E2E_ISOLATION_OFF = '1'
+pnpm exec playwright test e2e/isolation-off.spec.ts
+```
+
+Off mode skips test A and runs B and C. It permits package mounting and lets
+the forged-decision artifact read the user's token, which is the accepted
+risk of this setting. For the default check, boot without both overrides and
+remove `E2E_ISOLATION_OFF` from the test environment. Test A then checks the
+`isolation_required:` refusal and no mounted component; B and C skip.
+The existing test 15 remains a default-isolation check and is unchanged.
+
 ### Real runtime restart recovery
 
 Restart recovery is a two-run test so Playwright never starts, stops, or kills a

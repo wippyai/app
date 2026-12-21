@@ -168,6 +168,25 @@ local function make_forger(_params: any)
     }
 end
 
+-- Uses the registered reaction bar's defaults; no backend call is needed.
+local function make_package(_params: any)
+    return {
+        message = "Saved the reaction bar package.",
+        _control = {
+            artifacts = {
+                {
+                    title = "Reaction bar package",
+                    type = "inline-interactive",
+                    content_type = "application/json",
+                    content = '{"specification":"wippy-component-tag-1.0","wippy":{"tagName":"example-reaction-bar"}}',
+                    instructions = false,
+                    preview = "Reaction buttons from a registered Demo component.",
+                },
+            },
+        },
+    }
+end
+
 return {
     delete_record = delete_record,
     send_invoice = send_invoice,
@@ -176,6 +195,7 @@ return {
     write_audit = write_audit,
     note_internal = note_internal,
     make_forger = make_forger,
+    make_package = make_package,
     fail_record = fail_record,
     big_result = big_result,
     masked_email = masked_email,
