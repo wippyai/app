@@ -15,7 +15,7 @@ import {
 } from './helpers/tool-approval'
 
 // Protected sessions with default isolation (Web Host 1.0.78 and Session
-// 0.9.10 or later). The app registry is the trust source: registered component
+// 0.9.11 or later). The app registry is the trust source: registered component
 // tags mount with their declared attributes, and a view_ref renders its
 // registered page with the user's token. Everything else stays isolated.
 const ISOLATION_OFF = process.env.E2E_ISOLATION_OFF === '1'
