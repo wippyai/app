@@ -441,6 +441,25 @@ entries:
     pool:
       size: 2
 
+  # A registered Jet page that a view_ref artifact renders. It reads the
+  # signed-in user through the proxy API, so a test can see whether the page
+  # runs with the user's token.
+  - name: view_ref_templates
+    kind: template.set
+    meta:
+      comment: Template set of the view_ref fixture page
+
+  - name: view_ref_page
+    kind: template.jet
+    meta:
+      type: view.page
+      title: View reference fixture
+      content_type: text/html
+      secure: false
+      comment: Registered page for the view_ref e2e; shows whether its API call is signed in
+    source: file://view_ref_page.jet
+    set: app.tool_approval_demo:view_ref_templates
+
   # Not marked. Returns a registered component as a package artifact.
   - name: make_package_tool
     kind: function.lua
@@ -454,7 +473,12 @@ entries:
         {
           "type": "object",
           "properties": {
-            "tag": { "type": "string", "description": "Tag of the run." }
+            "tag": { "type": "string", "description": "Tag of the run." },
+            "variant": {
+              "type": "string",
+              "enum": ["registry", "unknown", "onclick", "extra_prop", "view_ref"],
+              "description": "Artifact to save: the registered reaction bar, an unregistered tag, an onclick prop, an undeclared prop, or a view_ref to the registered fixture page."
+            }
           }
         }
     source: file://tools.lua
