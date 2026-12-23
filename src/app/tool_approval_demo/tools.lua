@@ -168,6 +168,62 @@ local function make_forger(_params: any)
     }
 end
 
+-- Package contents by variant. "registry" uses the registered reaction bar's
+-- defaults; the others check what an isolated session refuses: a tag that no
+-- registry entry declares, an event-handler prop, and a prop that the reaction
+-- bar's props schema does not declare.
+local PACKAGES = {
+    registry = '{"specification":"wippy-component-tag-1.0","wippy":{"tagName":"example-reaction-bar"}}',
+    unknown = '{"specification":"wippy-component-tag-1.0","wippy":{"tagName":"example-unknown-widget"}}',
+    onclick = '{"specification":"wippy-component-tag-1.0","wippy":{"tagName":"example-reaction-bar"},'
+        .. '"props":{"onclick":"window.__packageOnclick = true"}}',
+    extra_prop = '{"specification":"wippy-component-tag-1.0","wippy":{"tagName":"example-reaction-bar"},'
+        .. '"props":{"src":"https://example.com/model-value"}}',
+}
+
+-- No backend call is needed. The "view_ref" variant references the registered
+-- fixture page instead of saving a package.
+local function make_package(params: any)
+    local variant = type(params) == "table" and params.variant or nil
+    if variant == "view_ref" then
+        return {
+            message = "Saved the app page reference.",
+            _control = {
+                artifacts = {
+                    {
+                        title = "App page reference",
+                        type = "view_ref",
+                        page_id = "app.tool_approval_demo:view_ref_page",
+                        -- Standalone (the Session default): the Host opens the
+                        -- page in the artifact panel as a frame. An inline
+                        -- artifact shows sanitized HTML without script.
+                        display_type = "standalone",
+                        params = { source = "make_package" },
+                        instructions = false,
+                        preview = "A registered Demo page.",
+                    },
+                },
+            },
+        }
+    end
+    local content = PACKAGES[variant or "registry"] or PACKAGES.registry
+    return {
+        message = "Saved the reaction bar package.",
+        _control = {
+            artifacts = {
+                {
+                    title = "Reaction bar package",
+                    type = "inline-interactive",
+                    content_type = "application/json",
+                    content = content,
+                    instructions = false,
+                    preview = "Reaction buttons from a registered Demo component.",
+                },
+            },
+        },
+    }
+end
+
 return {
     delete_record = delete_record,
     send_invoice = send_invoice,
@@ -176,6 +232,7 @@ return {
     write_audit = write_audit,
     note_internal = note_internal,
     make_forger = make_forger,
+    make_package = make_package,
     fail_record = fail_record,
     big_result = big_result,
     masked_email = masked_email,

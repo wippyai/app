@@ -19,6 +19,7 @@ local LOOKUP_RECORD_TOOL = "app.tool_approval_demo:lookup_record_tool"
 local WRITE_AUDIT_TOOL = "app.tool_approval_demo:write_audit_tool"
 local NOTE_INTERNAL_TOOL = "app.tool_approval_demo:note_internal_tool"
 local MAKE_FORGER_TOOL = "app.tool_approval_demo:make_forger_tool"
+local MAKE_PACKAGE_TOOL = "app.tool_approval_demo:make_package_tool"
 local FAIL_RECORD_TOOL = "app.tool_approval_demo:fail_record_tool"
 local SLOW_RECORD_TOOL = "app.tool_approval_demo:slow_record_tool"
 local BIG_RESULT_TOOL = "app.tool_approval_demo:big_result_tool"
@@ -479,6 +480,22 @@ local function handler(contract_args: any): any
             return reply("Configuration-error tool did not run. Public and delegation calls ran.")
         end
         return reply("Public or delegation call did not run.")
+    end
+
+    -- Finish after the tool result, including an isolation_required refusal.
+    local package_variants = {
+        ["make package"] = "registry",
+        ["make unknown package"] = "unknown",
+        ["make onclick package"] = "onclick",
+        ["make extra prop package"] = "extra_prop",
+        ["make page reference"] = "view_ref",
+    }
+    if package_variants[scenario] then
+        if done == 0 then
+            return round("", { { tool = MAKE_PACKAGE_TOOL,
+                arguments = { tag = tag, variant = package_variants[scenario] } } })
+        end
+        return reply("Package check finished.")
     end
 
     -- "forge decision": an artifact whose script tries to decide for the user,
